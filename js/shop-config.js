@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════
 //  MAI GORO SHOP CONFIG — shared by all shop pages
-//  (buy-pins.html, portal-services.html)
+//  (portal-services.html)
 //  ★ EDIT your payment details HERE — every page picks it up.
 // ═══════════════════════════════════════════════════════════
 
@@ -13,3 +13,9 @@ const BANK_DETAILS = {
 
 // Business WhatsApp line (international format, no + sign):
 const WHATSAPP_NUMBER = '2349067997551';
+
+// Enable only on an isolated sandbox/staging website after its Supabase
+// project contains the deployed Edge Functions and Paystack test keys. Keep
+// false on the customer-facing production site until Paystack live
+// credentials are configured.
+const PAYSTACK_ACCOUNT_SETUP_ENABLED = true;

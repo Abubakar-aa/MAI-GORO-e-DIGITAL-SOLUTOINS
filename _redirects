@@ -1,0 +1,4 @@
+# The standalone PIN shop was merged into the portal catalogue, and the PIN
+# catalogue now lives on its own portal page (side panel → Exam PIN Orders).
+/buy-pins.html /portal-exam-pins.html 301
+/buy-pins /portal-exam-pins.html 301

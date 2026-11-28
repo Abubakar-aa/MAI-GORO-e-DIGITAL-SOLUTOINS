@@ -37,10 +37,15 @@
 --     credit_wallet_verified() function did not exist, so the portal could
 --     not read a real virtual account and the webhook could not credit a
 --     wallet. → created in section 5.
+--  7. ADMIN PANEL ON THE HOSTED SITE — the admin panel is a static site
+--     (Netlify), but its contact-message list was still read from the Node.js
+--     backend on http://localhost:5000, and the contact form on every page
+--     posted to the same dead backend, so messages sent from the live site
+--     were lost. → contact_messages table + admin write policies in section 6.
 --
---  ORDER INSIDE THIS FILE MATTERS: 1 → 2 → 3 → 4 → 5.
+--  ORDER INSIDE THIS FILE MATTERS: 1 → 2 → 3 → 4 → 5 → 6.
 --  After running, the site works immediately. The Edge Functions in
---  supabase/functions/ still need Monnify credentials before virtual
+--  supabase/functions/ still need Paystack credentials before virtual
 --  accounts are actually issued (see README-PAYMENT-AUTOMATION.md).
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -350,25 +355,28 @@ insert into public.verify_services (code, category, name, description, badge, fi
   -- CAC
   ('cac_business_name',     'cac',  'CAC Business Name Registration','Register a business name with the Corporate Affairs Commission.',                                  'GOVT RECORD', 'cac',        18000, true),
   ('cac_company_ltd',       'cac',  'CAC Limited Company Registration','Register a limited liability company with the CAC.',                                              'LLC CORPORATE','cac',        45000, true),
-  ('cac_organization_registration','cac','CAC Organization Registration','Register an organization or trustee body with the CAC. Price is confirmed on request.',         'ORGANIZATION', 'cac',            0, true),
-  -- Exam
-  ('jamb_pin_profile',      'exam', 'JAMB Profile & PIN',    'Generate a JAMB profile code and ePIN.',                                                                     'OFFICIAL PIN', 'jamb',        8500, true),
-  ('neco_token',            'exam', 'NECO Token',            'Get your NECO result checker token.',                                                                        'RESULT TOKEN', 'jamb',        3500, true),
-  ('waec_result_checker',   'exam', 'WAEC Result Checker',   'Get your WAEC result checker token.',                                                                       'RESULT TOKEN', 'jamb',        5500, true),
-  ('nabteb_token',          'exam', 'NABTEB Token',          'Get your NABTEB result checker token.',                                                                      'RESULT TOKEN', 'jamb',        2500, true),
-  ('nbais_token',           'exam', 'NBAIS Token',           'Get your NBAIS result checker token.',                                                                       'RESULT TOKEN', 'jamb',        2500, true)
+  ('cac_organization_registration','cac','CAC Organization Registration','Register an organization or trustee body with the CAC. Price is confirmed on request.',         'ORGANIZATION', 'cac',            0, true)
 on conflict (code) do update set
   category    = excluded.category,
   badge       = excluded.badge,
   field_kind  = excluded.field_kind,
   active      = excluded.active;
 
+-- Remove the exam services that duplicated the PIN shop (one product per
+-- exam now, sold through pin_products — e.g. NECO Token at ₦2,500) and the
+-- JAMB profile service, which the business stopped offering in Oct 2026.
+delete from public.verify_services
+where code in ('neco_token','waec_result_checker','nabteb_token','nbais_token','jamb_pin_profile');
+
+update public.verify_services
+set description = 'Search a NIN record using the registered phone number.'
+where code in ('nin_by_phone', 'nin_by_phone_v3');
+
 -- Backfill the category of any service that predates the column.
 update public.verify_services set category = 'nin' where category is null or category = '';
 update public.verify_services set category = 'bvn' where code in ('bvn_search','bvn_pro','bvn_premium_slip','bvn_by_phone','bvn_modification');
 update public.verify_services set category = 'ipe' where code in ('nin_ipe_clearance','ipe_modification');
 update public.verify_services set category = 'cac' where code in ('cac_business_name','cac_company_ltd','cac_organization_registration');
-update public.verify_services set category = 'exam' where code in ('jamb_pin_profile','neco_token','waec_result_checker','nabteb_token','nbais_token');
 update public.verify_services set category = 'nin' where code in ('nin_search','nin_search_v3','nin_search_v4','nin_search_v5','nin_by_phone','nin_by_phone_v3','nin_standard_slip','nin_premium_slip','nin_validation','nin_demographics','nin_modification');
 
 -- Services that are no longer offered stay switched off.
@@ -492,13 +500,94 @@ $$;
 revoke execute on function public.credit_wallet_verified(uuid, numeric, text, text, text, text) from public, anon, authenticated;
 grant  execute on function public.credit_wallet_verified(uuid, numeric, text, text, text, text) to service_role;
 
+
+-- ─── 6. CONTACT MESSAGES + ADMIN WRITE ACCESS ─────────────────────────────
+-- The contact form (js/contact.js) posted to the Node.js backend on
+-- http://localhost:5000. That backend only runs on your own computer, so on
+-- the hosted site every message was silently lost. The form now writes into
+-- this table and the admin panel reads it from the same place — no server
+-- process required, exactly like the rest of the panel.
+create table if not exists public.contact_messages (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  phone text,
+  subject text,
+  message text not null,
+  handled boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint contact_messages_message_length check (char_length(message) between 1 and 5000)
+);
+
+create index if not exists contact_messages_created_at_idx
+  on public.contact_messages (created_at desc);
+
+alter table public.contact_messages enable row level security;
+
+-- The contact form is public, so anyone may send a message...
+drop policy if exists "anyone sends a message" on public.contact_messages;
+create policy "anyone sends a message"
+  on public.contact_messages for insert
+  with check (true);
+
+-- ...but only an administrator may read, update or delete them.
+drop policy if exists "admins read messages" on public.contact_messages;
+create policy "admins read messages"
+  on public.contact_messages for select
+  using (public.is_admin());
+
+drop policy if exists "admins update messages" on public.contact_messages;
+create policy "admins update messages"
+  on public.contact_messages for update
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "admins delete messages" on public.contact_messages;
+create policy "admins delete messages"
+  on public.contact_messages for delete
+  using (public.is_admin());
+
+-- The homepage slider reads the slides, so everyone may read them, but only
+-- an administrator may publish or remove one.
+do $$
+begin
+  if to_regclass('public.slides') is not null then
+    alter table public.slides enable row level security;
+    drop policy if exists "slides public read" on public.slides;
+    create policy "slides public read"
+      on public.slides for select
+      using (true);
+    drop policy if exists "slides admin write" on public.slides;
+    create policy "slides admin write"
+      on public.slides for all
+      using (public.is_admin())
+      with check (public.is_admin());
+  end if;
+
+  if to_regclass('public.activities') is not null then
+    alter table public.activities enable row level security;
+    drop policy if exists "activities public read" on public.activities;
+    create policy "activities public read"
+      on public.activities for select
+      using (true);
+    drop policy if exists "activities admin write" on public.activities;
+    create policy "activities admin write"
+      on public.activities for all
+      using (public.is_admin())
+      with check (public.is_admin());
+  end if;
+end
+$$;
+
 -- ✅ DONE.
 --
 -- After running this file:
 --   • The verification form submit works (extra_details / category exist).
 --   • All 25 services are live in verify_services with database pricing.
 --   • Anonymous visitors can no longer credit or debit a wallet.
---   • The portal can read a real virtual account as soon as Monnify assigns one.
+--   • The portal can read a real virtual account as soon as Paystack assigns one.
+--   • The admin panel can sign in on the hosted site (the admins list is
+--     seeded) and the contact form can deliver messages again.
 --
--- The Edge Functions still need Monnify credentials before virtual accounts
+-- The Edge Functions still need Paystack credentials before virtual accounts
 -- are actually issued — see README-PAYMENT-AUTOMATION.md.

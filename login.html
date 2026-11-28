@@ -243,6 +243,35 @@
     const btn  = document.getElementById('loginBtn');
     const box  = document.getElementById('noticeBox');
 
+    // GoTrue reports a dead or expired email link either in the query string
+    // or in the hash (when the redirect URL has no query of its own) — read
+    // both, then explain it instead of letting the page look broken.
+    const linkParams = (() => {
+      const q = new URLSearchParams(location.search);
+      const h = location.hash.length > 1 ? new URLSearchParams(location.hash.slice(1)) : null;
+      const get = k => q.get(k) || (h ? h.get(k) : null);
+      return {
+        code: (get('error_code') || '').toLowerCase(),
+        text: get('error_description') || get('error') || '',
+        confirmed: q.get('confirmed')
+      };
+    })();
+
+    if (linkParams.code || linkParams.text) {
+      const expired = linkParams.code === 'otp_expired' || /expired|invalid/i.test(linkParams.text);
+      const otherBrowser = linkParams.code === 'bad_code' || linkParams.code === 'session_not_found';
+      showNotice(
+        expired
+          ? 'That email link has expired or was already used. Use “Forgot password?” to send yourself a fresh one, or log in with your password below.'
+          : otherBrowser
+            ? 'That email link was opened in a browser we cannot verify. Open it where you requested it, or ask for a new link.'
+            : 'We could not finish that email link. Use “Forgot password?” to send yourself a new one, or log in with your password below.',
+        'error'
+      );
+    } else if (linkParams.confirmed === '1') {
+      showNotice('Your email is confirmed. You can now log in.', 'ok');
+    }
+
     // Remember me — persists the email address only (never the password)
     const savedEmail = localStorage.getItem('mg_user_email');
     if (savedEmail) { emailField.value = savedEmail; remember.checked = true; }

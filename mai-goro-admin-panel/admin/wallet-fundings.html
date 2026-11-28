@@ -156,7 +156,7 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 let allFundings = [];
 let currentFilter = 'all';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const naira = (n) => '₦' + Number(n).toLocaleString('en-NG', { maximumFractionDigits: 0 });
 const STATUS_TEXT = { pending: 'Pending', completed: 'Approved', rejected: 'Rejected' };
 

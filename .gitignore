@@ -28,3 +28,6 @@ Thumbs.db
 # Internal QA tooling
 _responsive-test.html
 
+
+# Local Netlify folder
+.netlify

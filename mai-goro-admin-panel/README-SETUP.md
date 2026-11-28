@@ -6,9 +6,52 @@ This package gives your website a secure admin area:
 
 |Page|Address|Who can see it|
 |-|-|-|
-|Admin login|`your-site.netlify.app/admin/login.html`|Nobody until you create their account|
-|Admin dashboard|`your-site.netlify.app/admin/index.html`|Logged-in admins only|
+|Admin login|`your-site.netlify.app/mai-goro-admin-panel/admin/login.html`|Nobody until you create their account|
+|Admin dashboard|`your-site.netlify.app/mai-goro-admin-panel/admin/index.html`|Logged-in admins only|
+|Password reset|`your-site.netlify.app/mai-goro-admin-panel/admin/reset-password.html`|Anyone with the emailed link|
 |Live slides|Loaded automatically on your homepage slider|Everyone (public can only READ)|
+
+---
+
+## How sign-in works now (important)
+
+The panel is a **static site** — it is hosted by Netlify, so there is no
+server process behind it. Sign-in therefore runs against **Supabase Auth**,
+the same sign-in the customer portal uses, and access is granted by the
+**`public.admins` allowlist**:
+
+1. You sign in with your email and password (Supabase Auth).
+2. The panel calls `is_admin()`, which checks whether your email is in
+   `public.admins`.
+3. If it is → the dashboard opens. If it is not → you are signed out again
+   and the page tells you the exact SQL line to run.
+
+The old Express backend on `http://localhost:5000` is only used as a
+fallback when you are running it on your own computer.
+
+**To give someone admin access**, run this in Supabase → SQL Editor:
+
+```sql
+insert into public.admins (email) values ('their@email.com');
+```
+
+To remove it again:
+
+```sql
+delete from public.admins where email = 'their@email.com';
+```
+
+The `sql/phase8-run-this-migration.sql` file in the project root creates the
+`admins` table, seeds it with the owner email, and creates the
+`contact_messages` table used by the contact form and the message tab.
+
+**Password reset links** need the redirect URL allow-listed in
+Supabase → Authentication → URL Configuration → Redirect URLs:
+
+```
+https://your-site.netlify.app/mai-goro-admin-panel/admin/reset-password.html
+https://your-site.netlify.app/reset-password.html
+```
 
 \---
 
@@ -72,7 +115,15 @@ You should see "Success. No rows returned" — that's correct.
 
 1. In Supabase left sidebar → **Authentication** → **Users** → **Add user** → **Create new user**.
 2. Enter YOUR email and a strong password. **Uncheck** "Auto Confirm User" is NOT needed — just create; then click the user in the list and press **"Send confirmation email"** OR toggle email confirmed ON so you can log in immediately.
-3. **Important — keep registration private:** go to **Authentication → Sign In / Providers**, and turn **OFF** "Allow new users to sign up". Now ONLY accounts you create by hand can log in. ✅ This is your "admins-only register".
+3. **Add yourself to the admins list** (Supabase → SQL Editor):
+
+   ```sql
+   insert into public.admins (email) values ('your@email.com');
+   ```
+
+   Without this row the sign-in works but the dashboard says
+   "Access restricted — your account is not on the admins list".
+4. **Optional — keep registration private:** go to **Authentication → Sign In / Providers** and turn **OFF** "Allow new users to sign up". The admin sign-in page can also create the account for you, but a hand-made account is the simplest route.
 
 ## STEP 4 — Connect the website to the database
 
@@ -103,7 +154,7 @@ Replace the old hardcoded slider code (the 6 slides markup + its script) with:
 
 ## STEP 7 — Test
 
-1. Go to `your-site.netlify.app/admin/login.html` and log in with your admin email/password.
+1. Go to `your-site.netlify.app/mai-goro-admin-panel/admin/login.html` and log in with your admin email/password.
 2. Add a test slide with a flyer image → check it appears on the homepage.
 3. Record a test activity → it stays private inside the admin dashboard.
 4. Delete the test slide/activity to clean up.
@@ -112,8 +163,9 @@ Replace the old hardcoded slider code (the 6 slides markup + its script) with:
 
 ## Adding more admins later
 
-Supabase → Authentication → Users → Add user → create their account.
-Send them `your-site.netlify.app/admin/login.html` to sign in. That's the "admin register" — done securely, no public form needed.
+1. Supabase → Authentication → Users → Add user → create their account.
+2. Supabase → SQL Editor → `insert into public.admins (email) values ('their@email.com');`
+3. Send them `your-site.netlify.app/mai-goro-admin-panel/admin/login.html` to sign in.
 
 ## Adding public user registration (LATER, when ready)
 
@@ -125,9 +177,11 @@ Do this only when you actually need public accounts.
 
 ```
 admin/
-  login.html        → admin sign-in page
-  index.html        → dashboard (slides + daily activities)
-  js/config.js      → paste your Supabase keys here
+  login.html          → admin sign-in page (Supabase Auth + admins allowlist)
+  index.html          → dashboard (slides + daily activities + contact messages)
+  reset-password.html → request a reset link and set a new password
+  verify-requests.html, wallet-fundings.html, pin-orders.html
+  js/config.js        → paste your Supabase keys here
 public/
   mg-slider.js      → homepage slider that reads slides from the database
   slider-config.js  → paste the same Supabase keys here

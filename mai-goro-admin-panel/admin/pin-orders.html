@@ -191,7 +191,7 @@ async function loadOrders() {
   document.getElementById('ordersList').innerHTML = '';
 
   const { data, error } = await sb.from('pin_orders')
-    .select('id, order_code, product_name, quantity, amount, customer_name, customer_email, customer_phone, user_email, transfer_reference, customer_note, status, delivered_codes, admin_note, created_at, reviewed_at')
+    .select('id, order_code, product_name, quantity, amount, customer_name, customer_phone, user_email, transfer_reference, customer_note, status, delivered_codes, admin_note, created_at, reviewed_at')
     .order('created_at', { ascending: false })
     .limit(200);
 
@@ -215,7 +215,7 @@ function renderOrders() {
   if (!orders.length) {
     state.innerHTML = '<p class="empty">' + (allOrders.length
       ? 'No orders with this status.'
-      : 'No pin orders yet. Orders placed at buy-pins.html will appear here.') + '</p>';
+      : 'No PIN order requests yet. Customer requests from Verification Services will appear here.') + '</p>';
     return;
   }
   state.innerHTML = '';

@@ -195,7 +195,7 @@ async function loadRequests() {
 
   try {
     const res = await sb.from('verify_requests')
-      .select('id, request_code, service_name, category, lookup_value, extra_details, price, amount, customer_name, customer_email, customer_phone, user_email, transfer_reference, customer_note, status, result_text, admin_note, created_at, reviewed_at')
+      .select('id, request_code, service_name, category, lookup_value, extra_details, price, amount, customer_name, customer_phone, user_email, transfer_reference, customer_note, status, result_text, admin_note, created_at, reviewed_at')
       .order('created_at', { ascending: false })
       .limit(200);
     data = res.data;
@@ -207,7 +207,7 @@ async function loadRequests() {
   if (error) {
     // Retry without category & extra_details in case older schema
     const retry = await sb.from('verify_requests')
-      .select('id, request_code, service_name, lookup_value, price, amount, customer_name, customer_email, customer_phone, user_email, transfer_reference, customer_note, status, result_text, admin_note, created_at, reviewed_at')
+      .select('id, request_code, service_name, lookup_value, price, amount, customer_name, customer_phone, user_email, transfer_reference, customer_note, status, result_text, admin_note, created_at, reviewed_at')
       .order('created_at', { ascending: false })
       .limit(200);
     if (retry.error) {
@@ -247,8 +247,11 @@ function renderRequests() {
     if (o.extra_details) {
       try {
         const parsed = typeof o.extra_details === 'string' ? JSON.parse(o.extra_details) : o.extra_details;
-        const entries = Object.entries(parsed).map(([k, v]) => `${k.replace(/_/g, ' ')}: <b>${esc(v)}</b>`).join(' · ');
-        if (entries) extraHtml = `<div class="extra-box"><b>Extra Information:</b> ${entries}</div>`;
+        const docKeys = { passport_photo_path: 'Passport photo', signature_path: 'Signature' };
+        const entries = Object.entries(parsed).filter(([k]) => !docKeys[k])
+          .map(([k, v]) => `${k.replace(/_/g, ' ')}: <b>${esc(v)}</b>`).join(' · ');
+        const hasDocs = Object.keys(docKeys).some(k => parsed[k]);
+        extraHtml = `<div class="extra-box"><b>Extra Information:</b> ${entries}${entries && hasDocs ? ' · ' : ''}<span id="doclinks-${o.id}">${hasDocs ? 'documents: loading…' : ''}</span></div>`;
       } catch (e) {}
     }
 
@@ -306,6 +309,28 @@ function renderRequests() {
   }).join('');
 
   wireCardButtons();
+  requests.forEach(fillDocLinks);
+}
+
+/* C.A.C filings store passport_photo_path / signature_path in extra_details.
+   Turn them into one-hour signed links (private cac-documents bucket). */
+async function fillDocLinks(o) {
+  const span = document.getElementById('doclinks-' + o.id);
+  if (!span || !o.extra_details) return;
+  let parsed;
+  try { parsed = typeof o.extra_details === 'string' ? JSON.parse(o.extra_details) : o.extra_details; } catch (e) { return; }
+  const labels = { passport_photo_path: '📷 Passport photo', signature_path: '✍️ Signature' };
+  const keys = Object.keys(labels).filter(k => parsed[k]);
+  if (!keys.length) { span.textContent = ''; return; }
+  const links = await Promise.all(keys.map(async k => {
+    try {
+      const { data } = await sb.storage.from('cac-documents').createSignedUrl(parsed[k], 3600);
+      return data && data.signedUrl
+        ? `<a href="${esc(data.signedUrl)}" target="_blank" rel="noopener">${labels[k]}</a>`
+        : `<span>${labels[k]} (unavailable)</span>`;
+    } catch (e) { return `<span>${labels[k]} (unavailable)</span>`; }
+  }));
+  span.innerHTML = 'Documents: ' + links.join(' · ');
 }
 
 function wireCardButtons() {

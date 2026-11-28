@@ -42,7 +42,7 @@
         if (event.key === 'Escape') closeMobileMenu();
     });
 
-    const heroSlides = document.querySelectorAll('.hero-video-slide');
+    const heroSlides = document.querySelectorAll('.hero-image-slide');
     const heroEyebrow = document.getElementById('hero-eyebrow');
     const heroTitle = document.getElementById('hero-title');
     const heroDescription = document.getElementById('hero-description');
@@ -74,10 +74,10 @@
         }
     ];
 
-    // Each hero message maps to a background slide (slides in DOM: video, video, printer image)
+    // Each hero message maps to a lightweight static image background.
     const HERO_CONTENT_SLIDE = [0, 1, 0, 2];
 
-    function initHeroVideoSlider() {
+    function initHeroImageSlider() {
         if (!heroSlides.length) return;
 
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -87,17 +87,6 @@
         let heroPaused = false;
         let heroInView = true;
 
-        const playActiveVideo = () => {
-            if (heroPaused) return;
-            const video = heroSlides[activeSlideIndex]?.querySelector('video');
-            if (!video) return;
-            video.muted = true;
-            video.play().catch(() => {});
-        };
-        const pauseAllVideos = () => {
-            heroSlides.forEach((slide) => slide.querySelector('video')?.pause());
-        };
-
         const showHeroSlide = (contentIndex, animate) => {
             activeContentIndex = contentIndex;
             activeSlideIndex = HERO_CONTENT_SLIDE[contentIndex] ?? 0;
@@ -105,16 +94,6 @@
             heroSlides.forEach((slide, index) => {
                 const isActive = index === activeSlideIndex;
                 slide.classList.toggle('active', isActive);
-                const video = slide.querySelector('video');
-                if (!video) return;
-
-                if (isActive) {
-                    video.muted = true;
-                    video.currentTime = 0;
-                    video.play().catch(() => {});
-                } else {
-                    video.pause();
-                }
             });
 
             if (heroEyebrow && heroTitle && heroDescription) {
@@ -139,13 +118,7 @@
         };
 
         if (reducedMotion) {
-            // Respect prefers-reduced-motion: static hero (poster/first frame), no rotation
-            heroSlides.forEach((slide) => {
-                const video = slide.querySelector('video');
-                if (!video) return;
-                video.removeAttribute('autoplay');
-                video.pause();
-            });
+            // Keep a single static image/caption for visitors requesting less motion.
             heroPauseBtn?.setAttribute('hidden', '');
         }
 
@@ -159,9 +132,7 @@
             heroPauseBtn.innerHTML = `<i class="fa-solid ${heroPaused ? 'fa-play' : 'fa-pause'}"></i>`;
             if (heroPaused) {
                 stopHeroTimer();
-                pauseAllVideos();
             } else {
-                playActiveVideo();
                 startHeroTimer();
             }
         });
@@ -171,11 +142,9 @@
             new IntersectionObserver(([entry]) => {
                 heroInView = entry.isIntersecting;
                 if (heroInView) {
-                    playActiveVideo();
                     startHeroTimer();
                 } else {
                     stopHeroTimer();
-                    pauseAllVideos();
                 }
             }, { threshold: 0.1 }).observe(heroSection);
         }
@@ -183,21 +152,13 @@
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 stopHeroTimer();
-                pauseAllVideos();
             } else {
-                playActiveVideo();
                 startHeroTimer();
             }
         });
     }
 
-    initHeroVideoSlider();
-
-    const servicesHeroVideo = document.querySelector('.services-page-video');
-    if (servicesHeroVideo && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        servicesHeroVideo.pause();
-        servicesHeroVideo.removeAttribute('autoplay');
-    }
+    initHeroImageSlider();
 
     /* ---- Scroll-reveal animations ---- */
     const revealEls = document.querySelectorAll('.reveal');

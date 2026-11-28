@@ -1,49 +1,79 @@
 // ══════════════════════════════════════════════════════════════════════════
 // MAI GORO — Supabase Edge Function: create-reserved-account
-// Assigns a Monnify dedicated virtual bank account to a signed-in customer
-// and stores it in public.payment_accounts. Idempotent: re-running returns
-// the customer's existing account instead of creating a second one.
+// Creates a Paystack customer + dedicated virtual bank account (DVA) for a
+// signed-in customer and stores it in public.payment_accounts. Idempotent:
+// re-running returns the customer's existing account instead of a second one.
 //
-// Deploy (after Monnify KYC approves your account):
+// Unlike the old Monnify flow, NO BVN or NIN is collected from the customer.
+// Paystack issues the dedicated account against the customer's email; any
+// identity requirements are handled on Paystack's side (business KYC).
+//
+// Deploy:
 //   supabase functions deploy create-reserved-account
-//   supabase secrets set MONNIFY_API_KEY=... MONNIFY_SECRET_KEY=... \
-//                       MONNIFY_CONTRACT_CODE=... MONNIFY_BASE_URL=https://api.monnify.com
-//   (sandbox: use https://sandbox.monnify.com during testing)
+//   supabase secrets set PAYSTACK_SECRET_KEY=sk_... \
+//                       PAYSTACK_PREFERRED_BANK=test-bank
+//   (PAYSTACK_PREFERRED_BANK is only needed in test mode, where Paystack
+//    requires the literal bank slug "test-bank". Omit the secret entirely in
+//    live mode and Paystack assigns its default bank.)
 //
 // The function authenticates the caller's Supabase JWT and uses ONLY the
 // service role inside — customers never see provider credentials.
+//
+// NOTE ON STATUS CODES: supabase-js (v2.118+) DISCARDS the response body of
+// any non-2xx response — error.context is always an empty object — so a
+// 4xx/5xx message never reaches the browser. Failures are therefore returned
+// as HTTP 200 with { ok:false, error:"..." }; the client checks data.error
+// first. Do not "fix" these back to 4xx/5xx — the customer would only ever
+// see the generic fallback message.
 // ══════════════════════════════════════════════════════════════════════════
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const MONNIFY_BASE_URL = Deno.env.get("MONNIFY_BASE_URL") ?? "https://api.monnify.com";
-const MONNIFY_API_KEY = Deno.env.get("MONNIFY_API_KEY")!;
-const MONNIFY_SECRET_KEY = Deno.env.get("MONNIFY_SECRET_KEY")!;
-const MONNIFY_CONTRACT_CODE = Deno.env.get("MONNIFY_CONTRACT_CODE")!;
+const PAYSTACK_SECRET_KEY = Deno.env.get("PAYSTACK_SECRET_KEY")!;
+const PAYSTACK_BASE_URL = "https://api.paystack.co";
+const PAYSTACK_PREFERRED_BANK = Deno.env.get("PAYSTACK_PREFERRED_BANK") ?? "";
 
-// Exchange API key + secret key for a Monnify access token.
-async function monnifyToken(): Promise<string> {
-  const credentials = btoa(`${MONNIFY_API_KEY}:${MONNIFY_SECRET_KEY}`);
-  const res = await fetch(`${MONNIFY_BASE_URL}/api/v1/auth/login`, {
-    method: "POST",
-    headers: { Authorization: `Basic ${credentials}` },
+// Thin wrapper over the Paystack REST API. Throws Paystack's own message so
+// the customer sees the real reason (e.g. business not activated yet).
+async function paystack(path: string, init?: RequestInit): Promise<any> {
+  const res = await fetch(`${PAYSTACK_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
   });
-  if (!res.ok) throw new Error(`Monnify auth failed (${res.status})`);
-  const body = await res.json();
-  if (body.responseCode !== "0") throw new Error("Monnify auth rejected");
-  return body.responseMessage.accessToken ?? body.responseMessage; // token
+  let body: any = null;
+  try { body = await res.json(); } catch { /* non-JSON error body */ }
+  if (!res.ok || body?.status === false) {
+    throw new Error(body?.message || `Paystack request failed (${res.status})`);
+  }
+  return body;
+}
+
+// Find an existing Paystack customer by email (used when a previous attempt
+// created the customer but crashed before we stored our row).
+async function findCustomer(email: string): Promise<string | null> {
+  try {
+    const body = await paystack(`/customer/${encodeURIComponent(email)}`);
+    return body?.data?.customer_code ?? null;
+  } catch {
+    return null;
+  }
 }
 
 Deno.serve(async (req) => {
   const cors = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, content-type",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   };
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") {
-    return Response.json({ error: "POST only" }, { status: 405, headers: cors });
+    // 200 by design — see NOTE ON STATUS CODES in the header.
+    return Response.json({ ok: false, error: "POST only" }, { headers: cors });
   }
 
   try {
@@ -53,7 +83,10 @@ Deno.serve(async (req) => {
     });
     const { data: authRes } = await supabaseAuthed.auth.getUser();
     const user = authRes?.user;
-    if (!user) return Response.json({ error: "Not signed in" }, { status: 401, headers: cors });
+    if (!user) {
+      // 200 by design — see NOTE ON STATUS CODES in the header.
+      return Response.json({ ok: false, error: "Your session has expired — please sign in again." }, { headers: cors });
+    }
 
     // 2. Already has a funding account? Return it (idempotent).
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE);
@@ -61,50 +94,60 @@ Deno.serve(async (req) => {
       .from("payment_accounts")
       .select("bank_name, account_number, account_name, account_reference, provider, assigned_at")
       .eq("user_id", user.id)
-      .eq("provider", "monnify")
+      .eq("provider", "paystack")
       .eq("status", "active")
       .maybeSingle();
     if (existing) {
       return Response.json({ assigned: true, reuse: true, account: existing }, { headers: cors });
     }
 
-    // 3. Ask Monnify for a reserved account.
-    const accountReference = `MG-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
-    const token = await monnifyToken();
-
-    // Customer profile info: read from auth metadata (full_name, phone).
+    // 3. Customer profile info from auth metadata — first/last name split so
+    //    the DVA account name reads like a real bank account name.
     const meta = (user.user_metadata ?? {}) as Record<string, string>;
-    const fullName = meta.full_name || (user.email ?? "Mai Goro Customer").split("@")[0];
+    const fullName = String(meta.full_name || (user.email ?? "Mai Goro Customer").split("@")[0]).trim();
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts[0] || "Mai";
+    const lastName = nameParts.slice(1).join(" ") || "Customer";
 
-    const reserveRes = await fetch(`${MONNIFY_BASE_URL}/api/v2/bank-transfer/reserved-accounts`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        accountReference,
-        accountName: fullName,
-        customerEmail: user.email,
-        customerName: fullName,
-        contractCode: MONNIFY_CONTRACT_CODE,
-        currencyCode: "NGN",
-        reservationNotificationType: "WEBHOOK",
-      }),
-    });
-    const reserveBody = await reserveRes.json();
-    if (reserveBody.responseCode !== "0" || !reserveBody.responseObject?.accounts?.length) {
-      throw new Error(`Monnify reserve failed: ${reserveBody.responseMessage ?? "no accounts"}`);
+    // 4. Ensure a Paystack customer exists (idempotent by email).
+    let customerCode = "";
+    try {
+      const created = await paystack("/customer", {
+        method: "POST",
+        body: JSON.stringify({
+          email: user.email,
+          first_name: firstName,
+          last_name: lastName,
+          phone: meta.phone || undefined,
+        }),
+      });
+      customerCode = created?.data?.customer_code ?? "";
+    } catch (createErr) {
+      // A previous attempt may already have created this customer — look it up.
+      customerCode = user.email ? await findCustomer(user.email) : null;
+      if (!customerCode) throw createErr;
     }
-    // Monnify returns one or more bank accounts to display to the customer.
-    const primary = reserveBody.responseObject.accounts[0];
+    if (!customerCode) throw new Error("Paystack did not return a customer code");
 
-    // 4. Persist (service role only). customer_profile_id can be stashed too.
+    // 5. Create the dedicated virtual account (NUBAN) for that customer.
+    const preferred: Record<string, string> = {};
+    if (PAYSTACK_PREFERRED_BANK) preferred.preferred_bank = PAYSTACK_PREFERRED_BANK;
+    const nuban = await paystack("/dedicated_account", {
+      method: "POST",
+      body: JSON.stringify({ customer: customerCode, ...preferred }),
+    });
+    const accountNumber = String(nuban?.data?.account_number ?? "");
+    if (!accountNumber) throw new Error("Paystack did not return an account number");
+
+    // 6. Persist (service role only).
     const row = {
       user_id: user.id,
-      provider: "monnify",
-      account_reference: reserveBody.responseObject.accountReference,
-      contract_code: MONNIFY_CONTRACT_CODE,
-      bank_name: primary.bankName,
-      account_number: primary.accountNumber,
-      account_name: fullName,
+      provider: "paystack",
+      account_reference: customerCode,
+      contract_code: null, // Monnify-only concept; kept for schema compatibility.
+      bank_name: nuban?.data?.bank?.name ?? "Paystack Bank",
+      account_number: accountNumber,
+      account_name: nuban?.data?.account_name || fullName,
       status: "active",
     };
     const { data: stored, error: storeErr } = await admin
@@ -116,10 +159,22 @@ Deno.serve(async (req) => {
 
     return Response.json({ assigned: true, account: stored }, { headers: cors });
   } catch (err) {
-    console.error("create-reserved-account:", err instanceof Error ? err.message : err);
+    const message = err instanceof Error ? err.message : "";
+    // Harmless setup diagnostics appended to the visible error: which key
+    // TYPE is configured (never the key itself) and whether the test-bank
+    // secret is set. Turns "Dedicated NUBAN is not available…" into an
+    // instantly diagnosable report.
+    const setup =
+      `key=${PAYSTACK_SECRET_KEY.startsWith("sk_test_") ? "test" : PAYSTACK_SECRET_KEY.startsWith("sk_live_") ? "live" : "empty/unknown"}, ` +
+      `preferred_bank=${PAYSTACK_PREFERRED_BANK || "not set"}`;
+    console.error("create-reserved-account:", message || err, `[${setup}]`);
+    // Paystack's own messages (business not activated, validation required…)
+    // are written for end users — pass them through so the customer knows
+    // exactly what is needed instead of a vague failure. HTTP 200 by design —
+    // see NOTE ON STATUS CODES in the header.
     return Response.json(
-      { error: "Could not assign a funding account right now — try again shortly." },
-      { status: 502, headers: cors },
+      { ok: false, error: `${message || "Could not assign a funding account right now — try again shortly."} (setup: ${setup})` },
+      { headers: cors },
     );
   }
 });

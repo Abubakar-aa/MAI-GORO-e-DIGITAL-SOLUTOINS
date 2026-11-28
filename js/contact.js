@@ -1,8 +1,16 @@
 // ============================================================
-// MAI GORO — Frontend to Backend Contact Form Connector
+// MAI GORO — Contact Form Connector
+// ------------------------------------------------------------
+// The form used to post to the Node.js/Express backend on
+// http://localhost:5000. That backend only runs on the computer
+// that started it, so on the hosted site (Netlify) every message
+// was lost.
+//
+// The message now goes into Supabase (public.contact_messages)
+// and the admin panel reads it from the same place. If that table
+// has not been created yet, the form falls back to the native
+// Netlify Forms submission so no message is ever lost.
 // ============================================================
-// This script intercepts the contact form submission and sends
-// the data to your Node.js/Express backend API via fetch().
 
 document.addEventListener('DOMContentLoaded', () => {
     const contactForm = document.getElementById('contactForm');
@@ -11,11 +19,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!contactForm) return;
 
-    // Dynamic API URL: works seamlessly on localhost and production domains (e.g. maigoro.com)
-    const API_BASE = (window.location.protocol === 'file:' || (window.location.hostname === 'localhost' && window.location.port !== '5000'))
+    // The local backend is only reachable when you run it yourself.
+    const LOCAL_API = (window.location.protocol === 'file:' ||
+        (window.location.hostname === 'localhost' && window.location.port !== '5000'))
         ? 'http://localhost:5000/api'
-        : '/api';
-    const API_URL = `${API_BASE}/contact`;
+        : null;
 
     contactForm.addEventListener('submit', async (e) => {
         // 1. Prevent the default browser reload
@@ -39,40 +47,71 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // 5. Update button to show loading state
+        // 5. Bots fill the hidden field in — act as if it worked.
+        if (contactForm.querySelector('input[name="bot-field"]')?.value) {
+            contactForm.reset();
+            showStatus('Thank you! Your message has been sent.', 'success');
+            return;
+        }
+
+        // 6. Update button to show loading state
         const originalBtnHtml = submitBtn.innerHTML;
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
 
         try {
-            // 6. Send the HTTP POST request to the backend server
-            const response = await fetch(API_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(formData)
-            });
+            // 7. Save the message in Supabase (works on the hosted site)
+            if (typeof sb !== 'undefined') {
+                const { error } = await sb.from('contact_messages').insert({
+                    name: formData.name,
+                    email: formData.email,
+                    subject: formData.subject || null,
+                    phone: formData.phone || null,
+                    message: formData.message
+                });
 
-            const data = await response.json();
+                if (!error) {
+                    showStatus('Thank you! Your message has reached the Mai Goro team — we will reply shortly.', 'success');
+                    contactForm.reset();
+                    return;
+                }
 
-            if (response.ok && data.success) {
-                // Success: Show confirmation and clear form fields
-                showStatus(data.message || 'Thank you! Your message has been sent successfully.', 'success');
-                contactForm.reset();
-            } else {
-                // Server returned validation error (400, etc.)
-                showStatus(data.error || 'Failed to send message. Please try again.', 'error');
+                // The table has not been created yet — let Netlify Forms
+                // deliver the message instead of losing it.
+                if (error.code === 'PGRST205' || /could not find the table|does not exist/i.test(error.message || '')) {
+                    contactForm.submit();
+                    return;
+                }
+                throw new Error(error.message);
             }
+
+            // 8. No Supabase client — use the local backend if it is running
+            if (LOCAL_API) {
+                const response = await fetch(`${LOCAL_API}/contact`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+                const data = await response.json();
+                if (response.ok && data.success) {
+                    showStatus(data.message || 'Thank you! Your message has been sent successfully.', 'success');
+                    contactForm.reset();
+                    return;
+                }
+                showStatus(data.error || 'Failed to send message. Please try again.', 'error');
+                return;
+            }
+
+            throw new Error('No message service available');
         } catch (error) {
-            console.error('Connection error:', error);
-            // Network failure or backend server is not running
+            console.error('Contact form error:', error);
             showStatus(
-                'Could not connect to the backend server. Make sure your server is running on http://localhost:5000.',
+                'Sorry — we could not send your message just now. Please email ' +
+                'maigoroedigitalsolution@gmail.com or call 08144372466 / 08065493687 and we will help you right away.',
                 'error'
             );
         } finally {
-            // 7. Restore submit button
+            // 9. Restore submit button
             submitBtn.disabled = false;
             submitBtn.innerHTML = originalBtnHtml;
         }

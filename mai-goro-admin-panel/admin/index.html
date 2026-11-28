@@ -110,6 +110,7 @@
     <a class="tab" href="pin-orders.html" style="text-decoration:none">🎫 Pin Orders</a>
     <a class="tab" href="verify-requests.html" style="text-decoration:none">🔍 Verifications</a>
     <a class="tab" href="wallet-fundings.html" style="text-decoration:none">💰 Wallet Fundings</a>
+    <a class="tab" href="slip-preview.html" style="text-decoration:none">🧾 Slip Preview</a>
   </div>
 
   <!-- ══════════ SLIDES PANEL ══════════ -->
@@ -184,7 +185,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
         <div>
           <h2>Incoming Contact Messages</h2>
-          <p class="hint" style="margin-bottom:0;">Customer inquiries submitted from the website contact form (stored in SQLite).</p>
+          <p class="hint" style="margin-bottom:0;">Customer inquiries submitted from the website contact form (stored in Supabase).</p>
         </div>
         <button class="btn btn-green" id="refreshMsgsBtn" style="padding:8px 16px; font-size:13px;">🔄 Refresh Messages</button>
       </div>
@@ -196,49 +197,76 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
 <script>
-/* ═══ Auth guard ═══ */
-const API_BASE = (window.location.protocol === 'file:' || (window.location.hostname === 'localhost' && window.location.port !== '5000'))
-  ? 'http://localhost:5000/api'
-  : '/api';
-
+/* ═══ Auth guard ═══
+   The panel is hosted statically (Netlify), so the session comes from
+   Supabase and the admins allowlist decides who gets in. The Node.js
+   backend on http://localhost:5000 is only a fallback for local runs. */
+const LOCAL_API = 'http://localhost:5000/api';
 let currentUser = null;
-const token = localStorage.getItem('maigoro_token') || sessionStorage.getItem('maigoro_token');
+let ADMIN_OK = false;
 
-if (token) {
-  fetch(`${API_BASE}/auth/me`, {
-    headers: { 'Authorization': 'Bearer ' + token }
-  })
-  .then(res => {
-    if (!res.ok) throw new Error('Unauthorized');
-    return res.json();
-  })
-  .then(data => {
-    currentUser = data.user;
-    document.getElementById('adminEmail').textContent = currentUser.username + ' (' + currentUser.email + ')';
-    loadSlides();
-    loadActivities();
-    loadContactMessages();
-  })
-  .catch(() => {
-    localStorage.removeItem('maigoro_token');
-    sessionStorage.removeItem('maigoro_token');
-    window.location.href = 'login.html';
-  });
-} else if (typeof sb !== 'undefined') {
-  sb.auth.getSession().then(({data}) => {
-    if (!data.session) { window.location.href = 'login.html'; return; }
-    currentUser = data.session.user;
-    document.getElementById('adminEmail').textContent = currentUser.email;
-    loadSlides();
-    loadActivities();
-  });
-} else {
+function restrictedNotice(email) {
+  const who = escapeHtml(email || '');
+  return `<div class="card" style="max-width:640px;margin:40px auto;border-left:4px solid var(--danger)">
+    <h2 style="color:var(--danger)">Access restricted</h2>
+    <p class="hint">Your account (${who}) signed in, but it is not on the admins list, so nothing here is shown.</p>
+    <p class="hint" style="margin-bottom:0">Add it in Supabase &rarr; SQL Editor:</p>
+    <code style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px 10px;display:inline-block;margin-top:8px">
+      insert into public.admins (email) values ('${who}');
+    </code>
+    <p class="hint" style="margin-top:16px"><a href="login.html">&larr; Back to sign in</a></p>
+  </div>`;
+}
+
+async function guard() {
+  // 1. Supabase session — the hosted panel.
+  if (typeof sb !== 'undefined') {
+    const { data } = await sb.auth.getSession();
+    if (data.session) {
+      const user = data.session.user;
+      const { data: isAdmin } = await sb.rpc('is_admin');
+      if (isAdmin === true) {
+        ADMIN_OK = true;
+        currentUser = user;
+        document.getElementById('adminEmail').textContent = user.email || '';
+        loadSlides();
+        loadActivities();
+        loadContactMessages();
+        return;
+      }
+      document.querySelector('main').innerHTML = restrictedNotice(user.email);
+      document.getElementById('logoutBtn').textContent = 'Sign Out';
+      return;
+    }
+  }
+
+  // 2. Local Node.js backend session (offline development only).
+  const token = localStorage.getItem('maigoro_token') || sessionStorage.getItem('maigoro_token');
+  if (token) {
+    try {
+      const res = await fetch(`${LOCAL_API}/auth/me`, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        currentUser = data.user;
+        document.getElementById('adminEmail').textContent = currentUser.username + ' (' + currentUser.email + ')';
+        loadSlides();
+        loadActivities();
+        loadContactMessages();
+        return;
+      }
+    } catch (e) { /* no local backend running */ }
+  }
+
   window.location.href = 'login.html';
 }
+guard();
 
 document.getElementById('logoutBtn').addEventListener('click', async () => {
   localStorage.removeItem('maigoro_token');
   localStorage.removeItem('maigoro_user');
+  localStorage.removeItem('maigoro_admin_email');
   sessionStorage.removeItem('maigoro_token');
   sessionStorage.removeItem('maigoro_user');
   if (typeof sb !== 'undefined') {
@@ -384,51 +412,79 @@ async function deleteActivity(id, btn) {
   loadActivities();
 }
 
-/* ══════════ CONTACT MESSAGES (SQLite Backend) ══════════ */
-const BACKEND_API = API_BASE;
+/* ══════════ CONTACT MESSAGES ══════════
+   The messages live in Supabase (public.contact_messages), so they reach
+   the panel on the hosted site too. The local Node.js backend is only
+   consulted when you run it yourself. */
+function renderMessages(messages) {
+  const list = document.getElementById('messagesList');
+  if (!messages.length) {
+    list.innerHTML = '<p class="empty">No messages received yet.</p>';
+    return;
+  }
+  list.innerHTML = messages.map(m => `
+    <div class="act-item" style="border-left: 4px solid var(--blue);">
+      <div class="top">
+        <span class="date">${new Date(m.created_at).toLocaleString()}</span>
+        <button class="btn btn-danger" onclick="deleteContactMsg('${m.id}', this)">Delete</button>
+      </div>
+      <b style="font-size:15px; color:var(--navy);">${escapeHtml(m.name)} &lt;${escapeHtml(m.email)}&gt;</b>
+      <div style="font-size:13px; color:var(--muted); margin-top:3px;">
+        📞 ${escapeHtml(m.phone || 'No phone')} &nbsp;·&nbsp; 📌 <b>${escapeHtml(m.subject || 'No subject')}</b>
+      </div>
+      <p style="background:#f8fafc; padding:10px 14px; border-radius:8px; margin-top:8px; font-size:13px; color:#374151; border:1px solid var(--border);">
+        ${escapeHtml(m.message)}
+      </p>
+    </div>
+  `).join('');
+}
 
 async function loadContactMessages() {
   const list = document.getElementById('messagesList');
   if (!list) return;
   list.innerHTML = '<p class="empty">Loading messages…</p>';
+
+  if (ADMIN_OK && typeof sb !== 'undefined') {
+    const { data, error } = await sb.from('contact_messages')
+      .select('*').order('created_at', { ascending: false }).limit(100);
+    if (!error) { renderMessages(data || []); return; }
+    const message = error.message || '';
+    if (error.code === 'PGRST205' || /could not find the table|does not exist/i.test(message)) {
+      list.innerHTML = '<p class="empty" style="color:var(--danger)">⚠️ The contact_messages table is not created yet. ' +
+        'Run <b>sql/phase8-run-this-migration.sql</b> in the Supabase SQL editor, then refresh this page.</p>';
+      return;
+    }
+    list.innerHTML = '<p class="empty" style="color:var(--danger)">⚠️ Could not load messages: ' + escapeHtml(message) + '</p>';
+    return;
+  }
+
+  // Local backend fallback (offline development only).
   try {
     const token = localStorage.getItem('maigoro_token');
     const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
-    const res = await fetch(`${BACKEND_API}/contact`, { headers });
+    const res = await fetch(`${LOCAL_API}/contact`, { headers });
     if (!res.ok) throw new Error('Backend responded with ' + res.status);
     const result = await res.json();
-    if (!result.messages || !result.messages.length) {
-      list.innerHTML = '<p class="empty">No messages received yet.</p>';
-      return;
-    }
-    list.innerHTML = result.messages.map(m => `
-      <div class="act-item" style="border-left: 4px solid var(--blue);">
-        <div class="top">
-          <span class="date">${new Date(m.created_at).toLocaleString()}</span>
-          <button class="btn btn-danger" onclick="deleteContactMsg(${m.id}, this)">Delete</button>
-        </div>
-        <b style="font-size:15px; color:var(--navy);">${escapeHtml(m.name)} &lt;${escapeHtml(m.email)}&gt;</b>
-        <div style="font-size:13px; color:var(--muted); margin-top:3px;">
-          📞 ${escapeHtml(m.phone || 'No phone')} &nbsp;·&nbsp; 📌 <b>${escapeHtml(m.subject || 'No subject')}</b>
-        </div>
-        <p style="background:#f8fafc; padding:10px 14px; border-radius:8px; margin-top:8px; font-size:13px; color:#374151; border:1px solid var(--border);">
-          ${escapeHtml(m.message)}
-        </p>
-      </div>
-    `).join('');
+    renderMessages(result.messages || []);
   } catch (err) {
-    list.innerHTML = '<p class="empty" style="color:var(--danger);">⚠️ Could not connect to backend server. Make sure it is running at <code>http://localhost:5000</code>.</p>';
+    list.innerHTML = '<p class="empty" style="color:var(--danger)">⚠️ Could not load messages. ' +
+      'Sign in with Supabase on the hosted site, or start the local backend on http://localhost:5000.</p>';
   }
 }
 
 async function deleteContactMsg(id, btn) {
-  if (!confirm(`Delete message #${id}?`)) return;
+  if (!confirm('Delete this message?')) return;
   btn.disabled = true; btn.textContent = 'Deleting…';
   try {
-    const token = localStorage.getItem('maigoro_token');
-    const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
-    const res = await fetch(`${BACKEND_API}/contact/${id}`, { method: 'DELETE', headers });
-    if (!res.ok) throw new Error('Delete failed');
+    if (ADMIN_OK && typeof sb !== 'undefined') {
+      const { error } = await sb.from('contact_messages').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    } else {
+      const token = localStorage.getItem('maigoro_token');
+      const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+      const res = await fetch(`${LOCAL_API}/contact/${id}`, { method: 'DELETE', headers });
+      if (!res.ok) throw new Error('Delete failed');
+    }
     loadContactMessages();
   } catch (err) {
     alert('Delete failed: ' + err.message);

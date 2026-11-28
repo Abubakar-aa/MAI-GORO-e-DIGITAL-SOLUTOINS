@@ -111,20 +111,6 @@
   }
   @keyframes spin{to{transform:rotate(360deg)}}
 
-  .google-btn{
-    width:100%;padding:13px 22px;border-radius:999px;
-    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.22);
-    color:#fff;font-size:14px;font-weight:500;font-family:inherit;cursor:pointer;
-    display:flex;align-items:center;justify-content:center;gap:10px;
-    transition:background .2s, border-color .2s, transform .15s ease;
-  }
-  .google-btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.4);transform:translateY(-1px)}
-  .google-btn svg{width:18px;height:18px}
-
-  /* Or divider */
-  .divider{display:flex;align-items:center;gap:14px;margin:22px 0;color:var(--muted);font-size:12px}
-  .divider::before,.divider::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.16)}
-
   /* Notices (errors + info) */
   .notice{
     display:none;border-radius:12px;padding:10px 14px;font-size:12.5px;margin-top:16px;text-align:left;
@@ -145,7 +131,7 @@
   .back:hover{color:#fff}
 
   .link:focus-visible, .back:focus-visible, .pw-toggle:focus-visible,
-  .google-btn:focus-visible, .remember input:focus-visible{
+  .remember input:focus-visible{
     outline:3px solid rgba(147,197,253,.7);outline-offset:2px;
   }
 
@@ -160,7 +146,7 @@
 
   @media (prefers-reduced-motion: reduce){
     .glass-card, .notice.shake, button[type=submit].is-loading::before{animation:none}
-    button[type=submit]:hover, .google-btn:hover{transform:none}
+    button[type=submit]:hover{transform:none}
   }
 </style>
 </head>
@@ -205,20 +191,7 @@
       <button type="submit" id="loginBtn">Log In</button>
       <div class="notice" id="errorBox" role="alert" aria-live="polite"></div>
     </form>
-
-    <div class="divider">Or</div>
-
-    <button type="button" class="google-btn" id="googleBtn">
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-      </svg>
-      Sign in with Google
-    </button>
-
-    <p class="signup">Don't have an account?<button type="button" class="link" id="signupBtn">Sign Up</button></p>
+<p class="signup">Don't have an account?<button type="button" class="link" id="signupBtn">Sign Up</button></p>
 
     <a class="back" href="/">← Back to website</a>
   </main>
@@ -226,19 +199,18 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script>
-    const API_BASE = (window.location.protocol === 'file:' || (window.location.hostname === 'localhost' && window.location.port !== '5000'))
-      ? 'http://localhost:5000/api'
-      : '/api';
+    /* ─────────────────────────────────────────────────────────────────────
+       The admin panel is a STATIC site (Netlify). The sign-in therefore
+       runs against Supabase, exactly like the customer portal.
 
-    // Check if already logged in via Node.js token
-    const token = localStorage.getItem('maigoro_token');
-    if (token) {
-      fetch(`${API_BASE}/auth/me`, {
-        headers: { 'Authorization': 'Bearer ' + token }
-      }).then(res => {
-        if (res.ok) window.location.href = 'index.html';
-      }).catch(() => {});
-    }
+       It used to call the Node.js backend on http://localhost:5000 first.
+       That backend only runs on the computer that started it, so on the
+       hosted site the request could never be answered and every login
+       ended with a "cannot reach the backend" error. The local backend
+       is still used as a fallback when you run it yourself.
+       ───────────────────────────────────────────────────────────────────── */
+    const LOCAL_API = 'http://localhost:5000/api';
+    const HAS_SUPABASE = typeof sb !== 'undefined';
 
     const emailField    = document.getElementById('email');
     const passwordField = document.getElementById('password');
@@ -268,28 +240,110 @@
       err.classList.add('shake');
     }
 
-    // Forgot password — no self-service reset on the admin panel
-    document.getElementById('forgotBtn').addEventListener('click', () => {
-      showNotice('Password resets are handled by the Mai Goro administrator — contact them to regain access.', 'info');
+    /* Is the signed-in account on the admins allowlist (public.admins)? */
+    async function isAdmin() {
+      if (!HAS_SUPABASE) return false;
+      const { data, error } = await sb.rpc('is_admin');
+      if (error) return false;
+      return data === true;
+    }
+
+    // A dead confirmation/reset link lands with ?error=... or #error=... —
+    // GoTrue chooses one depending on whether the redirect URL had a query
+    // string. Read both so the admin always sees a real explanation.
+    const linkParams = (() => {
+      const q = new URLSearchParams(location.search);
+      const h = location.hash.length > 1 ? new URLSearchParams(location.hash.slice(1)) : null;
+      const get = k => q.get(k) || (h ? h.get(k) : null);
+      return {
+        code: (get('error_code') || '').toLowerCase(),
+        text: get('error_description') || get('error') || '',
+        confirmed: q.get('confirmed')
+      };
+    })();
+
+    if (linkParams.code || linkParams.text) {
+      showNotice(
+        linkParams.code === 'otp_expired' || /expired|invalid/i.test(linkParams.text)
+          ? 'That admin email link has expired or was already used. Use “Forgot password” on this page to send yourself a fresh one, or sign in with your password below.'
+          : linkParams.code === 'bad_code' || linkParams.code === 'session_not_found'
+            ? 'That email link was opened in a browser we cannot verify. Open it where you requested it, then ask for a new link.'
+            : 'We could not finish that email link. Use “Forgot password” on this page to send yourself a new one.',
+        'error'
+      );
+    } else if (linkParams.confirmed === '1') {
+      showNotice('Email confirmed. Check the admin allowlist before signing in.', 'info');
+    }
+
+    function friendlyAuthError(error) {
+      const message = (error && error.message) || 'Login failed. Please try again.';
+      if (/invalid login credentials/i.test(message))
+        return 'That email and password do not match an admin account.';
+      if (/email not confirmed/i.test(message))
+        return 'Confirm your email address first — open the confirmation link we sent you, then sign in again.';
+      if (/rate limit|too many|security purposes/i.test(message))
+        return 'Too many attempts. Please wait a minute and try again.';
+      if (/fetch|network|failed to fetch/i.test(message))
+        return 'Could not reach the sign-in service. Check your connection and try again.';
+      return message;
+    }
+
+    /* Already signed in? Skip the form — but only continue when the
+       account is actually on the admins list. */
+    (async function () {
+      if (HAS_SUPABASE) {
+        const { data } = await sb.auth.getSession();
+        if (data.session) {
+          if (await isAdmin()) { window.location.href = 'index.html'; return; }
+          await sb.auth.signOut();
+          showNotice('That account is signed in but it is not on the admins list, so it was signed out again.', 'info');
+          return;
+        }
+      }
+      // Local Node.js backend session (offline development only)
+      const token = localStorage.getItem('maigoro_token');
+      if (!token) return;
+      try {
+        const res = await fetch(`${LOCAL_API}/auth/me`, {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (res.ok) window.location.href = 'index.html';
+      } catch (e) { /* no local backend running — expected on the hosted site */ }
+    })();
+
+    // Forgot password — send a reset link to the admin email
+    document.getElementById('forgotBtn').addEventListener('click', async () => {
+      const email = emailField.value.trim();
+      if (!email) { showNotice('Type your admin email first, then request the reset link.', 'info'); return; }
+      if (!HAS_SUPABASE) { showNotice('The sign-in service is unavailable right now.', 'error'); return; }
+      const adminDir = window.location.origin + window.location.pathname.replace(/login\.html.*$/, '');
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: adminDir + 'reset-password.html' });
+      if (error) { showNotice(friendlyAuthError(error)); return; }
+      showNotice('Reset link sent to ' + email + ' — open it (check spam too) to set a new password.', 'info');
     });
 
-    // Sign Up — admin accounts are created by the administrator
-    document.getElementById('signupBtn').addEventListener('click', () => {
-      showNotice('New admin accounts are created by the Mai Goro administrator — request access from them.', 'info');
-    });
-
-    // Google sign-in via Supabase OAuth (enable the Google provider in Supabase to activate)
-    document.getElementById('googleBtn').addEventListener('click', async () => {
-      if (typeof sb === 'undefined') {
-        showNotice('Google sign-in is unavailable right now.', 'error');
+    // Sign Up — creates the sign-in account. The admins list still decides
+    // who may actually use the panel.
+    document.getElementById('signupBtn').addEventListener('click', async () => {
+      const email = emailField.value.trim();
+      const password = passwordField.value;
+      if (!email || password.length < 6) {
+        showNotice('Enter the admin email and a password of at least 6 characters.');
         return;
       }
+      if (!HAS_SUPABASE) { showNotice('The sign-in service is unavailable right now.', 'error'); return; }
       const adminDir = window.location.origin + window.location.pathname.replace(/login\.html.*$/, '');
-      const { error } = await sb.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: adminDir }
-      });
-      if (error) showNotice('Google sign-in isn’t enabled yet — enable the Google provider in your Supabase dashboard.', 'info');
+      const emailRedirectTo = new URL('login.html?confirmed=1', adminDir).toString();
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo } });
+      if (error) {
+        if (/already registered|already been registered/i.test(error.message || ''))
+          showNotice('That email already has an account — sign in with your password instead.');
+        else
+          showNotice(friendlyAuthError(error));
+        return;
+      }
+      if (data && data.session) { window.location.href = 'index.html'; return; }
+      showNotice('Account created. Check your email for the confirmation link, then come back and sign in.', 'info');
     });
 
     form.addEventListener('submit', async (e) => {
@@ -306,8 +360,31 @@
       else localStorage.removeItem('maigoro_email');
 
       try {
-        // Authenticate with our Node.js / SQLite backend
-        const response = await fetch(`${API_BASE}/auth/login`, {
+        if (!email || !password) {
+          showNotice('Enter your email and password.');
+          return;
+        }
+
+        if (HAS_SUPABASE) {
+          // The hosted way: sign in against Supabase.
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) { showNotice(friendlyAuthError(error)); return; }
+
+          if (!(await isAdmin())) {
+            await sb.auth.signOut();
+            showNotice('Signed in, but ' + email + ' is not on the admins list. ' +
+              'The list is seeded by sql/phase8-run-this-migration.sql — or run: ' +
+              "insert into public.admins (email) values ('" + email + "');");
+            return;
+          }
+
+          localStorage.setItem('maigoro_admin_email', email);
+          window.location.href = 'index.html';
+          return;
+        }
+
+        // No Supabase client (offline): fall back to the local backend.
+        const response = await fetch(`${LOCAL_API}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
@@ -319,19 +396,10 @@
           localStorage.setItem('maigoro_user', JSON.stringify(data.user));
           window.location.href = 'index.html';
           return;
-        } else {
-          showNotice(data.error || 'Login failed. Please check your credentials.');
         }
+        showNotice(data.error || 'Login failed. Please check your credentials.');
       } catch (networkErr) {
-        // Fallback to Supabase if local backend is offline
-        if (typeof sb !== 'undefined') {
-          const { error } = await sb.auth.signInWithPassword({ email, password });
-          if (!error) {
-            window.location.href = 'index.html';
-            return;
-          }
-        }
-        showNotice('Could not connect to backend server. Make sure it is running at http://localhost:5000.');
+        showNotice('Could not reach the sign-in service. Check your connection and try again.');
       } finally {
         btn.disabled = false;
         btn.classList.remove('is-loading');

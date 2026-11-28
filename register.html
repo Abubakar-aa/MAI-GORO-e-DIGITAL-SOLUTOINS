@@ -204,6 +204,8 @@
       </div>
 
       <button type="submit" id="signupBtn"><i class="fa-solid fa-user-plus"></i> Create Account</button>
+      <div class="hint" style="text-align:center;margin-top:8px">Right after signing up you'll create your virtual account with your BVN —
+        or skip it and use any service through our contact page or WhatsApp.</div>
       <div class="notice" id="noticeBox" role="alert" aria-live="polite"></div>
     </form>
 
@@ -304,6 +306,7 @@
           email,
           password,
           options: {
+            emailRedirectTo: new URL('login.html?confirmed=1', window.location.href).toString(),
             data: {
               full_name: fullname,
               username: username,

@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- MAI GORO — PHASE 7: payment automation infrastructure (Monnify)
+-- MAI GORO — PHASE 7: payment automation infrastructure (Paystack virtual accounts)
 -- Run AFTER phase3-security-fixes.sql and phase6-verify-services-full-catalog.sql.
 --
 -- Safe to re-run (idempotent creates). The wallet stays on the manual flow

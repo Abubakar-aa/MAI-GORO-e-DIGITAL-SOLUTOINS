@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Slip Preview | Mai Goro Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--navy:#152a63;--blue:#2563eb;--bg:#f2f5fb;--text:#1f2937;--muted:#6b7280;--border:#e3e8f2;--green:#16a34a}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px 'Poppins',sans-serif}
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px;background:var(--navy);color:#fff}
+    .brand{font-size:18px;font-weight:700}.brand span{color:#7ea4ff}.header-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    #adminEmail{color:#c7d4f5;font-size:13px}a{color:inherit}button,select{font:inherit}
+    .header-link,.logout{border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:8px 12px;color:#fff;text-decoration:none;background:transparent;cursor:pointer}
+    main{max-width:1100px;margin:28px auto;padding:0 18px 44px}.card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 2px 8px #152a630d}
+    h1{font-size:22px;color:var(--navy);margin:0 0 6px}.hint{color:var(--muted);margin:0 0 16px;line-height:1.65}
+    .controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.field{display:grid;gap:6px;min-width:240px}.field label{font-weight:600;font-size:13px}
+    select{padding:11px 12px;border:1px solid var(--border);border-radius:9px;background:white;color:var(--text);min-width:270px}
+    .btn{display:inline-block;border:0;border-radius:9px;background:var(--blue);color:white;padding:11px 18px;font-weight:600;cursor:pointer;text-decoration:none}.btn:disabled{opacity:.6;cursor:wait}
+    .notice{padding:12px 14px;border-radius:9px;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;line-height:1.6}
+    #status{display:none;margin-top:14px;padding:11px 13px;border-radius:9px}.status-ok{display:block!important;background:#f0fdf4;color:#166534}.status-error{display:block!important;background:#fef2f2;color:#991b1b}
+    iframe{display:none;width:100%;height:min(78vh,1000px);border:1px solid var(--border);border-radius:10px;background:#e5e7eb}
+    @media(max-width:600px){header{padding:12px 14px;align-items:flex-start}.header-actions{gap:8px}.header-link,.logout{padding:7px 9px}main{margin-top:18px;padding:0 12px 30px}.card{padding:17px}.field,select,.btn{width:100%}.controls{align-items:stretch}iframe{height:70vh}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">MAI<span>GORO</span> · Slip Preview</div>
+    <div class="header-actions">
+      <a class="header-link" href="index.html">Admin dashboard</a>
+      <span id="adminEmail"></span>
+      <button class="logout" id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <section class="card">
+      <h1>Preview slip layouts</h1>
+      <p class="hint">Create a sample PDF to review the template, fonts, spacing, QR position, and image colors.</p>
+      <div class="notice"><strong>Preview only:</strong> uses fictional sample details, does not contact Arewa or another provider, and does not charge any wallet. The PDF is watermarked “SAMPLE PREVIEW - NOT VALID.”</div>
+      <div class="controls" style="margin-top:18px">
+        <div class="field">
+          <label for="slipType">Slip template</label>
+          <select id="slipType">
+            <option value="nin_premium_slip">NIN Premium (side-by-side)</option>
+            <option value="nin_standard_slip">NIN Standard</option>
+            <option value="nin_regular_slip">NIN Regular</option>
+            <option value="vnin_slip">Virtual NIN</option>
+            <option value="bvn_premium_slip">BVN Premium</option>
+            <option value="bvn_standard_slip">BVN Standard</option>
+          </select>
+        </div>
+        <button class="btn" id="generate" type="button" disabled>Generate sample preview</button>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+    </section>
+    <section class="card" id="previewCard" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <h1 style="margin:0">PDF preview</h1>
+        <a class="btn" id="downloadPdf" hidden download="mai-goro-sample-slip-preview.pdf">Download PDF</a>
+      </div>
+      <iframe id="pdfFrame" title="Sample slip preview" loading="eager"></iframe>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script>
+    const statusBox = document.getElementById('status');
+    let pdfUrl = '';
+    function showStatus(text, ok) {
+      statusBox.textContent = text;
+      statusBox.className = ok ? 'status-ok' : 'status-error';
+    }
+    async function requireAdmin() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) { location.href = 'login.html'; return false; }
+      const { data: isAdmin, error } = await sb.rpc('is_admin');
+      if (error || isAdmin !== true) {
+        showStatus('This preview is restricted to administrator accounts.', false);
+        document.getElementById('generate').disabled = true;
+        return false;
+      }
+      document.getElementById('adminEmail').textContent = session.user.email || '';
+      document.getElementById('generate').disabled = false;
+      return true;
+    }
+    requireAdmin();
+    document.getElementById('logout').addEventListener('click', async () => {
+      await sb.auth.signOut();
+      location.href = 'login.html';
+    });
+    document.getElementById('generate').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = 'Generating…';
+      statusBox.className = '';
+      statusBox.textContent = '';
+      try {
+        const { data, error } = await sb.functions.invoke('slip-preview', {
+          body: { slip_code: document.getElementById('slipType').value },
+        });
+        if (error) {
+          let detail = error.message || 'Unknown function error';
+          const response = error.context;
+          if (response) {
+            try {
+              const body = await response.clone().json();
+              detail = body.message || body.error || detail;
+            } catch (_) {}
+            detail = `HTTP ${response.status}: ${detail}`;
+          }
+          throw new Error(detail);
+        }
+        if (!data?.ok || data?.preview !== true || !data?.pdf_base64) throw new Error(data?.message || data?.error || 'Preview response was incomplete. Confirm that the slip-preview function is deployed.');
+        const raw = atob(data.pdf_base64);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+        pdfUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const frame = document.getElementById('pdfFrame');
+        frame.src = pdfUrl;
+        frame.style.display = 'block';
+        const download = document.getElementById('downloadPdf');
+        download.href = pdfUrl;
+        download.hidden = false;
+        document.getElementById('previewCard').hidden = false;
+        document.getElementById('previewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        showStatus('Sample preview generated below. It is watermarked; no live lookup or wallet charge occurred.', true);
+      } catch (error) {
+        showStatus(error.message || 'Could not create the preview.', false);
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Generate sample preview';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -24,19 +24,22 @@
         .wallet-balance .amount { font-family: 'Space Grotesk', sans-serif; font-size: 42px; font-weight: 700; color: #fff; }
         .wallet-balance .amount small { font-size: 14px; font-weight: 500; color: var(--teal); margin-left: 8px; }
 
-        .fund-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px; margin-bottom: 20px; }
+        .fund-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(31, 57, 85, 0.04); }
         body.dark-mode .fund-card { background: var(--dark-surface); border-color: var(--dark-border); }
+        .site-footer { padding: 14px 24px; margin-top: 16px; }
+        .site-footer .footer-grid { display: none; }
+        .site-footer .footer-bottom { width: min(1100px, 92%); margin: 0 auto; padding: 0; border-top: 0; }
         .fund-card h2 { font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 6px; }
         .fund-card .hint { font-size: 13px; color: var(--text-muted); margin-bottom: 18px; line-height: 1.6; }
         body.dark-mode .fund-card .hint { color: var(--dark-muted); }
 
         .field { margin-bottom: 16px; text-align: left; }
         .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 7px; }
-        .field input, .field textarea { width: 100%; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; font-family: inherit; color: var(--text); background: transparent; transition: border .2s ease, box-shadow .2s ease; }
-        .field input:focus, .field textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(59, 102, 178, 0.18); }
+        .field input, .field textarea, .field select { width: 100%; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; font-family: inherit; color: var(--text); background: var(--surface); transition: border .2s ease, box-shadow .2s ease; }
+        .field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(59, 102, 178, 0.18); }
         body.dark-mode .field label { color: var(--dark-muted); }
-        body.dark-mode .field input, body.dark-mode .field textarea { color: var(--dark-text); border-color: var(--dark-border); }
-        body.dark-mode .field input:focus, body.dark-mode .field textarea:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.15); }
+        body.dark-mode .field input, body.dark-mode .field textarea, body.dark-mode .field select { color: var(--dark-text); border-color: var(--dark-border); background: var(--dark-surface); }
+        body.dark-mode .field input:focus, body.dark-mode .field textarea:focus, body.dark-mode .field select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.15); }
         .field .hint { font-size: 11.5px; color: var(--text-muted); margin-top: 5px; }
         .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
         @media (max-width: 640px) { .field-row { grid-template-columns: 1fr; } }
@@ -90,6 +93,103 @@
             .fund-hero { padding: 28px 24px; border-radius: 20px; }
             .fund-card { padding: 20px 18px; }
             .wallet-balance .amount { font-size: 32px; }
+            .site-footer { padding: 14px 12px; }
+            .site-footer .footer-bottom { width: 100%; font-size: 12px; }
+        }
+        /* Funding page visual refresh */
+        .fund-main { width: min(1080px, 100%); max-width: 1080px; padding: 132px 28px 64px; }
+        .fund-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, .72fr); align-items: center; column-gap: 30px; row-gap: 5px; padding: 36px 40px; border: 1px solid rgba(255,255,255,.14); border-radius: 26px; margin-bottom: 22px; background: radial-gradient(circle at 85% 10%, rgba(94,234,212,.2), transparent 32%), linear-gradient(125deg, #0d1b2a 0%, #174579 55%, #245da8 100%); box-shadow: 0 20px 50px rgba(15,42,94,.18); }
+        .fund-hero .eyebrow, .fund-hero h1, .fund-hero > p, .fund-hero .trust { grid-column: 1; }
+        .fund-hero .eyebrow { margin-bottom: 4px; font-size: 11px; letter-spacing: 1.8px; }
+        .fund-hero h1 { font-size: clamp(30px, 4vw, 43px); letter-spacing: -.04em; }
+        .fund-hero h1 span { color: #75ead8; }
+        .fund-hero > p { margin-top: 8px; max-width: 520px; font-size: 14px; }
+        .fund-hero .trust { margin-top: 15px; gap: 9px 18px; }
+        .wallet-balance { grid-column: 2; grid-row: 1 / span 4; margin: 0; padding: 25px; border: 1px solid rgba(255,255,255,.2); border-radius: 20px; background: rgba(8,20,39,.36); box-shadow: inset 0 1px rgba(255,255,255,.08); text-align: left; backdrop-filter: blur(8px); }
+        .wallet-balance .label { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,.72); font-size: 11px; letter-spacing: 1.3px; }
+        .wallet-balance .label::before { content: '\f555'; font-family: 'Font Awesome 6 Free'; font-weight: 900; color: #75ead8; font-size: 13px; }
+        .wallet-balance-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .balance-refresh-btn { min-width: 34px; min-height: 34px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.24); border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; cursor: pointer; transition: background .18s ease, transform .18s ease; }
+        .balance-refresh-btn:hover:not(:disabled) { background: rgba(255,255,255,.17); transform: translateY(-1px); }
+        .balance-refresh-btn:focus-visible { outline: 2px solid #75ead8; outline-offset: 2px; }
+        .balance-refresh-btn:disabled { cursor: wait; opacity: .7; }
+        .balance-refresh-state { min-height: 16px; margin-top: 6px; color: rgba(255,255,255,.68); font-size: 11px; }
+        .wallet-balance .amount { margin-top: 10px; font-size: clamp(30px, 3.5vw, 40px); letter-spacing: -.04em; overflow-wrap: anywhere; }
+        .wallet-balance .amount small { color: rgba(255,255,255,.65); font-size: 12px; letter-spacing: .06em; }
+        .fund-card { padding: 28px 30px; border-radius: 20px; box-shadow: 0 8px 28px rgba(31,57,85,.055); }
+        body.dark-mode .fund-card { box-shadow: 0 8px 28px rgba(0,0,0,.14); }
+        .fund-card h2 { margin-bottom: 7px; font-size: 20px; letter-spacing: -.02em; }
+        .fund-card .hint { max-width: 760px; font-size: 13.5px; }
+        .funding-status { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 16px; padding: 14px 17px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); box-shadow: 0 5px 18px rgba(31,57,85,.04); }
+        body.dark-mode .funding-status { border-color: var(--dark-border); background: var(--dark-surface); }
+        .funding-status-main { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .funding-status-icon { width: 36px; height: 36px; display: grid; place-items: center; flex: none; border-radius: 11px; background: rgba(217,119,6,.12); color: #b77907; }
+        .funding-status.is-ready .funding-status-icon { background: rgba(16,185,129,.12); color: #059669; }
+        body.dark-mode .funding-status-icon { color: #fbbf24; }
+        body.dark-mode .funding-status.is-ready .funding-status-icon { color: #34d399; }
+        .funding-status-copy { min-width: 0; }
+        .funding-status-copy strong { display: block; color: var(--text); font-size: 13.5px; }
+        .funding-status-copy span { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+        body.dark-mode .funding-status-copy strong { color: var(--dark-text); }
+        body.dark-mode .funding-status-copy span { color: var(--dark-muted); }
+        .funding-status-link { display: inline-flex; align-items: center; gap: 7px; flex: none; color: var(--brand); font-size: 12.5px; font-weight: 700; text-decoration: none; }
+        .funding-status-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+        body.dark-mode .funding-status-link { color: var(--teal); }
+        .funding-timing { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: rgba(36,93,168,.06); color: var(--text-muted); font-size: 12.5px; line-height: 1.55; }
+        .funding-timing i { margin-top: 2px; color: var(--brand); }
+        body.dark-mode .funding-timing { background: rgba(94,234,212,.07); color: var(--dark-muted); }
+        body.dark-mode .funding-timing i { color: var(--teal); }
+        .field { margin-bottom: 18px; }
+        .field label { color: var(--text); font-size: 13px; font-weight: 700; }
+        body.dark-mode .field label { color: var(--dark-text); }
+        .field input, .field textarea, .field select { min-height: 48px; padding: 12px 14px; border-radius: 11px; box-shadow: 0 1px 2px rgba(15,23,42,.03); }
+        .field input[readonly] { opacity: .8; }
+        .pay-box { padding: 8px 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: 0 8px 28px rgba(31,57,85,.055); }
+        body.dark-mode .pay-box { border-color: var(--dark-border); background: var(--dark-surface); box-shadow: 0 8px 28px rgba(0,0,0,.14); }
+        .pay-line { min-height: 52px; padding: 10px 0; border-bottom-color: var(--border); }
+        body.dark-mode .pay-line { border-bottom-color: var(--dark-border); }
+        .pay-line .k { letter-spacing: .07em; }
+        .pay-line .v { overflow-wrap: anywhere; }
+        .copy-btn { min-height: 34px; padding: 6px 12px; border-radius: 9px; font-size: 12px; }
+        .fund-btn { min-height: 50px; border-radius: 13px; box-shadow: 0 8px 20px rgba(36,93,168,.22); }
+        .fund-btn:hover:not(:disabled) { box-shadow: 0 12px 26px rgba(36,93,168,.28); }
+        body.dark-mode .fund-btn { box-shadow: 0 8px 20px rgba(94,234,212,.16); }
+        .notice { padding: 14px 16px; border-radius: 14px; }
+        .notice a { color: inherit; font-weight: 800; text-underline-offset: 3px; }
+        .steps { gap: 12px; margin-top: 20px; }
+        .step { min-height: 142px; display: flex; flex-direction: column; justify-content: center; border-color: var(--border); border-radius: 15px; padding: 18px; background: rgba(36,93,168,.035); }
+        body.dark-mode .step { border-color: var(--dark-border); background: rgba(94,234,212,.045); }
+        .step .num { width: 34px; height: 34px; flex: none; margin-bottom: 12px; border-radius: 11px; }
+        .step p { margin: 0; font-size: 13px; }
+        .site-footer { padding: 16px 24px; background: #0d1b2a; }
+        .site-footer .footer-grid { display: none; }
+        .site-footer .footer-bottom { width: min(1080px, 92%); margin: 0 auto; padding: 0; border: 0; }
+        @media (max-width: 760px) {
+            .fund-main { width: 100%; padding: 112px 18px 44px; }
+            .fund-hero { grid-template-columns: 1fr; gap: 0; padding: 27px 24px; border-radius: 22px; }
+            .fund-hero .eyebrow, .fund-hero h1, .fund-hero > p, .fund-hero .trust, .wallet-balance { grid-column: 1; grid-row: auto; }
+            .fund-hero h1 { font-size: clamp(29px, 8vw, 38px); }
+            .wallet-balance { margin-top: 22px; padding: 20px; }
+            .wallet-balance .amount { font-size: 34px; }
+            .fund-card { padding: 22px 20px; }
+            .steps { grid-template-columns: 1fr; }
+            .step { min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 13px; text-align: left; }
+            .step .num { margin: 0; }
+            .pay-box { padding: 6px 15px; }
+        }
+        @media (max-width: 440px) {
+            .fund-main { padding: 102px 13px 34px; }
+            .fund-hero { padding: 23px 19px; }
+            .fund-hero .trust { flex-direction: column; gap: 8px; }
+            .fund-card { padding: 19px 16px; }
+            .field-row { grid-template-columns: 1fr; gap: 0; }
+            .pay-line { flex-wrap: wrap; }
+            .pay-line .v { text-align: left; }
+            .pay-line .v#bankNumber { flex: 1 1 100%; }
+            .site-footer { padding: 14px 10px; }
+            .site-footer .footer-bottom { width: 100%; font-size: 11px; }
+            .funding-status { align-items: flex-start; flex-wrap: wrap; }
+            .funding-status-link { margin-left: 47px; }
         }
         @media (prefers-reduced-motion: reduce) { .fund-btn, .copy-btn { transition: none; } .fund-btn:hover, .copy-btn:hover { transform: none; } }
     </style>
@@ -125,24 +225,54 @@
         <section class="fund-hero">
             <div class="eyebrow">Wallet</div>
             <h1>Fund Your <span>Wallet</span></h1>
-            <p>Automated wallet funding is being prepared. The page will show transfer details only when a real provider account is assigned to your profile.</p>
+            <p>Manage your wallet funding in one place. Use the transfer account assigned to your profile and track your balance before submitting a payment reference.</p>
             <div class="trust">
-                <span><i class="fa-solid fa-shield-halved"></i> Verified account details only</span>
-                <span><i class="fa-solid fa-receipt"></i> Funding status shown clearly</span>
+                <span><i class="fa-solid fa-shield-halved"></i> Secure account details</span>
+                <span><i class="fa-solid fa-circle-check"></i> Clear payment confirmation</span>
+            </div>
+            <div class="wallet-balance" id="walletBalance">
+                <div class="wallet-balance-heading">
+                    <div class="label">Current Balance</div>
+                    <button type="button" class="balance-refresh-btn" id="refreshBalanceBtn" aria-label="Refresh wallet balance" title="Refresh wallet balance" disabled><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
+                </div>
+                <div class="amount" id="balanceDisplay">₦0.00<small> NGN</small></div>
+                <div class="balance-refresh-state" id="balanceRefreshState" role="status" aria-live="polite"></div>
             </div>
         </section>
 
-        <div class="wallet-balance" id="walletBalance">
-            <div class="label">Current Balance</div>
-            <div class="amount" id="balanceDisplay">₦0.00<small> NGN</small></div>
-        </div>
+        <section class="funding-status is-checking" id="fundingStatus" aria-live="polite">
+            <div class="funding-status-main">
+                <span class="funding-status-icon"><i class="fa-solid fa-spinner fa-spin" id="fundingStatusIcon"></i></span>
+                <div class="funding-status-copy">
+                    <strong id="fundingStatusTitle">Checking your funding account</strong>
+                    <span id="fundingStatusDetail">We’re loading the account assigned to your profile.</span>
+                </div>
+            </div>
+            <a class="funding-status-link" href="portal-transactions.html"><i class="fa-solid fa-clock-rotate-left"></i> View transactions</a>
+        </section>
 
         <div class="notice info" id="setupNote" role="status" aria-live="polite" style="display:none"></div>
+
+        <div class="pay-box" id="bankBox" style="display:none; margin-top: 0;">
+            <div class="pay-line"><span class="k">Bank Name</span><span class="v" id="bankName">—</span></div>
+            <div class="pay-line"><span class="k">Account Number</span><span class="v" id="bankNumber">—</span><button type="button" class="copy-btn" id="copyAcct"><i class="fa-regular fa-copy"></i> Copy</button></div>
+            <div class="pay-line"><span class="k">Account Name</span><span class="v" id="bankHolder">—</span></div>
+        </div>
+
+        <section class="fund-card" id="fundingSetupCard" style="display:none">
+            <h2>Get a dedicated transfer account</h2>
+            <p class="hint">Your personal funding account is created instantly — no BVN or NIN needed. Send transfers to it from any bank and your wallet is credited automatically.</p>
+            <form id="fundingSetupForm" novalidate>
+                <button type="submit" class="fund-btn" id="fundingSetupBtn"><i class="fa-solid fa-building-columns"></i> Create My Funding Account</button>
+                <div class="notice error" id="fundingSetupNotice" role="alert" aria-live="polite"></div>
+            </form>
+        </section>
 
         <form id="fundForm" style="display:none">
             <section class="fund-card">
                 <h2>Add Funds</h2>
                 <p class="hint">Temporary manual funding requests require a real transfer to the bank details shown below and an administrator review. Submitting a reference does not itself confirm payment or credit your balance.</p>
+                <div class="funding-timing" id="fundingTiming" role="note"><i class="fa-solid fa-circle-info"></i><span>Credit timing depends on the funding method. Your wallet balance updates only after the transfer is confirmed.</span></div>
 
                 <div class="field">
                     <label for="fundAmount">Amount to Fund (₦)</label>
@@ -181,11 +311,6 @@
             </div>
         </section>
 
-        <div class="pay-box" id="bankBox" style="display:none; margin-top: 20px;">
-            <div class="pay-line"><span class="k">Bank Name</span><span class="v" id="bankName">—</span></div>
-            <div class="pay-line"><span class="k">Account Number</span><span class="v" id="bankNumber">—</span><button type="button" class="copy-btn" id="copyAcct"><i class="fa-regular fa-copy"></i> Copy</button></div>
-            <div class="pay-line"><span class="k">Account Name</span><span class="v" id="bankHolder">—</span></div>
-        </div>
     </main>
 
     <footer class="site-footer">
@@ -203,6 +328,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/slider-config.js"></script>
 <script src="js/shop-config.js"></script>
+<script src="js/account-gate.js?v=20261028-paystack-reason"></script>
 <script>
     /* ── Transfer details ──
        Three possible sources, in order of preference:
@@ -215,10 +341,22 @@
     const WA_NUMBER = (typeof WHATSAPP_NUMBER !== 'undefined') ? WHATSAPP_NUMBER : '2349067997551';
     const WA_FUNDING_MSG = encodeURIComponent('Hello, I would like to fund my Mai Goro wallet. Please send me the current transfer instructions for my account.');
 
+    function setFundingStatus(state, title, detail, icon) {
+        const status = el('fundingStatus');
+        status.classList.toggle('is-ready', state === 'ready');
+        status.classList.toggle('is-checking', state === 'checking');
+        el('fundingStatusTitle').textContent = title;
+        el('fundingStatusDetail').textContent = detail;
+        el('fundingStatusIcon').className = 'fa-solid ' + (icon || (state === 'checking' ? 'fa-spinner' : 'fa-circle-exclamation')) + (state === 'checking' ? ' fa-spin' : '');
+    }
+
     function showNoAccountConfigured(reason) {
         el('bankBox').style.display = 'none';
         el('fundForm').style.display = 'none';
         el('copyAcct').style.display = 'none';
+        const canCreateAccount = (typeof PAYSTACK_ACCOUNT_SETUP_ENABLED !== 'undefined' && PAYSTACK_ACCOUNT_SETUP_ENABLED);
+        el('fundingSetupCard').style.display = canCreateAccount ? 'block' : 'none';
+        setFundingStatus('setup', canCreateAccount ? 'Account setup needed' : 'No funding account assigned', canCreateAccount ? 'Create your personal transfer account below to see where to send funds.' : 'Contact support for current funding instructions.');
         const note = el('setupNote');
         note.className = 'notice info';
         note.style.display = 'block';
@@ -229,12 +367,17 @@
     }
 
     function showAccount(details) {
+        el('fundingSetupCard').style.display = 'none';
         el('bankName').textContent = details.bank || '—';
         el('bankNumber').textContent = details.accountNumber || '—';
         el('bankHolder').textContent = details.accountName || '—';
         el('bankBox').style.display = 'block';
         el('copyAcct').style.display = '';
         el('fundForm').style.display = 'block';
+        setFundingStatus('ready', details.dedicated ? 'Dedicated account ready' : 'Funding account available', details.dedicated ? 'Transfer to this account; your wallet updates after the provider confirms payment.' : 'A transfer reference and administrator review are required before your wallet is credited.', details.dedicated ? 'fa-circle-check' : 'fa-building-columns');
+        el('fundingTiming').innerHTML = details.dedicated
+            ? '<i class="fa-solid fa-bolt"></i><span><strong>Credit timing:</strong> Your wallet is credited automatically after the provider confirms the transfer. Confirmation time depends on your bank and the provider.</span>'
+            : '<i class="fa-solid fa-user-shield"></i><span><strong>Credit timing:</strong> This account uses manual review. Your wallet is updated after an administrator verifies the transfer; no fixed review time is shown here.</span>';
         const note = el('setupNote');
         note.className = 'notice info';
         note.style.display = 'block';
@@ -290,17 +433,111 @@
         setTimeout(() => { btn.innerHTML = original; }, 1500);
     });
 
+    /* Pull the real reason out of whatever supabase-js hands us: the body may
+       sit on data, on error.context, or arrive as a plain-text/JSON string. */
+    const REASON_KEYS = ['error', 'message', 'msg', 'error_description', 'details'];
+    function serverReason(data, error) {
+        for (const part of [data, error && error.context, error && error.data]) {
+            let value = part;
+            if (typeof value === 'string') {
+                const text = value.trim();
+                try { value = JSON.parse(text); } catch (_) { if (text && text[0] !== '<' && text.length < 400) return text; else continue; }
+            }
+            if (value && typeof value === 'object') {
+                for (const key of REASON_KEYS) {
+                    if (typeof value[key] === 'string' && value[key].trim()) return value[key].trim();
+                }
+            }
+        }
+        return '';
+    }
+
+    el('fundingSetupForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const notice = el('fundingSetupNotice');
+        notice.style.display = 'none';
+
+        const btn = el('fundingSetupBtn');
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        btn.textContent = 'Creating secure funding account…';
+        try {
+            const { data, error } = await sb.functions.invoke('create-reserved-account', { body: {} });
+            if (data?.account?.account_number) {
+                showAccount({
+                    bank: data.account.bank_name,
+                    accountNumber: data.account.account_number,
+                    accountName: data.account.account_name,
+                    dedicated: true
+                });
+                return;
+            }
+            const reason = serverReason(data, error);
+            if (reason) {
+                notice.textContent = reason;
+                notice.style.display = 'block';
+            } else if (error) {
+                const ctx = error.context ?? error.data;
+                console.error('funding setup failed:', error.message, '| context:',
+                    typeof ctx === 'string' ? ctx.slice(0, 300) : ctx);
+                notice.textContent = 'Could not create your funding account right now. Please try again or contact support.';
+                notice.style.display = 'block';
+            } else {
+                await resolveFundingDetails((await sb.auth.getUser()).data.user.id);
+            }
+        } catch (_error) {
+            console.error('funding setup threw:', _error);
+            notice.textContent = 'Could not create your funding account right now. Please try again or contact support.';
+            notice.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            btn.innerHTML = '<i class="fa-solid fa-building-columns"></i> Create My Funding Account';
+        }
+    });
+
     const naira = (n) => '₦' + Number(n).toLocaleString('en-NG', { maximumFractionDigits: 2 });
+    let activeWalletUserId = null;
+    const refreshBalanceBtn = document.getElementById('refreshBalanceBtn');
+    refreshBalanceBtn.addEventListener('click', async () => {
+        if (!activeWalletUserId || refreshBalanceBtn.disabled) return;
+        const icon = refreshBalanceBtn.querySelector('i');
+        const state = document.getElementById('balanceRefreshState');
+        refreshBalanceBtn.disabled = true;
+        icon.classList.add('fa-spin');
+        state.textContent = 'Refreshing balance…';
+        try {
+            await loadBalance(activeWalletUserId);
+            state.textContent = document.getElementById('balanceDisplay').textContent.includes('—')
+                ? 'Could not refresh. Please try again.'
+                : 'Balance refreshed.';
+        } catch (error) {
+            console.error('Balance refresh failed:', error);
+            state.textContent = 'Could not refresh. Please try again.';
+        } finally {
+            icon.classList.remove('fa-spin');
+            refreshBalanceBtn.disabled = false;
+        }
+    });
 
     /* ── Session guard ── */
     (async function() {
         const { data, error } = await sb.auth.getSession();
         if (error || !data.session) { window.location.replace('login.html?next=fund-wallet.html'); return; }
         const user = data.session.user;
+        activeWalletUserId = user.id;
+        refreshBalanceBtn.disabled = false;
         const meta = user.user_metadata || {};
         document.getElementById('fundName').value = meta.full_name || '';
         document.getElementById('fundPhone').value = meta.phone || '';
-        await Promise.all([loadBalance(user.id), resolveFundingDetails(user.id)]);
+        const [balance] = await Promise.all([loadBalance(user.id), resolveFundingDetails(user.id)]);
+
+        // Activation gate: a brand-new customer must generate a virtual
+        // account (instant, no BVN needed) or choose the contact/WhatsApp route.
+        if (window.MGAccountGate) {
+            const gate = await MGAccountGate.state(user, meta, balance);
+            if (!gate.unlocked) MGAccountGate.open(user, meta, { enterLabel: 'Continue to funding' });
+        }
     })();
 
     async function loadBalance(userId) {
@@ -308,9 +545,10 @@
         const display = document.getElementById('balanceDisplay');
         if (error) {
             display.innerHTML = '—<small> NGN</small>';
-            return;
+            return 0;
         }
         display.innerHTML = naira(Number(data?.balance ?? 0)) + '<small> NGN</small>';
+        return Number(data?.balance ?? 0);
     }
 
     /* ── Submit funding ── */

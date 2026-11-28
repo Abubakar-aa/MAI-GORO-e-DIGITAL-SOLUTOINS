@@ -156,15 +156,21 @@ create policy "admins review orders"
 create unique index if not exists pin_products_exam_key
   on public.pin_products (exam);
 
--- ★ EDIT the prices to YOUR reseller prices before running.
+-- ★ Prices (business decision, Oct/Nov 2026):
+--   WAEC ₦5,800 · NECO ₦2,300 · NABTEB ₦1,200 · NBAIS ₦1,900.
+--   (NECO raised to ₦2,300 by the business. The exam services that used to
+--    duplicate these — NECO/WAEC/NABTEB/NBAIS in verify_services — were
+--    removed in phase8: this table is now the single source for them.)
 insert into public.pin_products (name, exam, price) values
-  ('WAEC Result PIN',      'WAEC',   900),
-  ('NECO Token',           'NECO',   800),
-  ('NABTEB Result PIN',    'NABTEB', 800),
-  ('NBAIS Result PIN',     'NBAIS',  800)
-on conflict (exam) do nothing;
+  ('WAEC Result PIN',      'WAEC',   5800),
+  ('NECO Token',           'NECO',   2300),
+  ('NABTEB Result PIN',    'NABTEB', 1200),
+  ('NBAIS Result PIN',     'NBAIS',  1900)
+on conflict (exam) do update set
+  name  = excluded.name,
+  price = excluded.price;
 
 -- ✅ DONE. Website side needs nothing else.
--- • Customers buy at  buy-pins.html  (linked from their Portal)
+-- • Customers buy in  Portal → Exam PIN Orders (portal-exam-pins.html, PIN cards)
 -- • You approve at   Admin Dashboard → 🎫 Pin Orders page (pin-orders.html)
--- • Customers receive their pins in  Portal → My Pin Orders
+-- • Customers receive their pins in  Portal → Exam PIN Orders

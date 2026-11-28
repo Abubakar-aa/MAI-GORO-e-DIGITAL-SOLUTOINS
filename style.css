@@ -77,7 +77,7 @@ html { scroll-behavior: smooth; }
 
         @media (prefers-reduced-motion: reduce) {
             .reveal { opacity: 1; transform: none; filter: none; animation: none; }
-            .hero::after, .hero-video-slide video, .hero-printer-slide img { animation: none !important; }
+            .hero::after, .hero-image-slide img, .hero-printer-slide img { animation: none !important; }
         }
 
         /* --- Reusable Components --- */
@@ -232,7 +232,7 @@ html { scroll-behavior: smooth; }
             padding: 100px 24px 60px;
         }
 
-        .hero-video-slider {
+        .hero-image-slider {
             position: absolute;
             inset: 0;
             z-index: -2;
@@ -240,7 +240,7 @@ html { scroll-behavior: smooth; }
             background: #0c1730;
         }
 
-        .hero-video-slide {
+        .hero-image-slide {
             position: absolute;
             inset: 0;
             opacity: 0;
@@ -248,18 +248,18 @@ html { scroll-behavior: smooth; }
             pointer-events: none;
         }
 
-        .hero-video-slide.active {
+        .hero-image-slide.active {
             opacity: 1;
         }
 
-        .hero-video-slide video {
+        .hero-image-slide img {
             width: 100%;
             height: 100%;
             object-fit: cover;
             display: block;
             filter: brightness(0.42) saturate(0.9);
             transform: scale(1.08);
-            animation: heroVideoDrift 22s ease-in-out infinite alternate;
+            animation: heroImageDrift 22s ease-in-out infinite alternate;
         }
 
         .hero::after {
@@ -274,7 +274,7 @@ html { scroll-behavior: smooth; }
             animation: heroAtmosphere 18s ease-in-out infinite alternate;
         }
 
-        @keyframes heroVideoDrift {
+        @keyframes heroImageDrift {
             from { transform: scale(1.08) translate3d(0, 0, 0); }
             to { transform: scale(1.14) translate3d(-0.7%, -0.5%, 0); }
         }
@@ -1037,12 +1037,12 @@ html { scroll-behavior: smooth; }
         .about-values h2 { font-family: 'Space Grotesk', sans-serif; font-size: 22px; margin-bottom: 12px; color: var(--text); }
         .about-values p { line-height: 1.7; color: var(--text-muted); }
         .about-values article:nth-child(2) p { color: #c3cbd4; }
-        body.dark-mode .about-values article { background: var(--dark-surface); border-color: var(--dark-border); }
-        body.dark-mode .about-values article:nth-child(2) { border-color: var(--gold); background: var(--text); }
-        body.dark-mode .about-values h2 { color: var(--dark-text); }
-        body.dark-mode .about-values i { color: #7ff2de; }
-        body.dark-mode .about-values p { color: var(--dark-muted); }
-        body.dark-mode .about-values article:nth-child(2) p { color: #c3cbd4; }
+        body.dark-mode .about-values article { background: var(--dark-surface); border-color: var(--dark-border); color: var(--dark-text); }
+        body.dark-mode .about-values article:nth-child(2) { border-color: var(--gold); background: #152a63; color: var(--dark-text); }
+        body.dark-mode .about-values article h2 { color: var(--dark-text); }
+        body.dark-mode .about-values article i { color: var(--teal); }
+        body.dark-mode .about-values article p { color: var(--dark-muted); }
+        body.dark-mode .about-values article:nth-child(2) p { color: #d6e0ed; }
         .about-details { max-width: 1200px; margin: 0 auto; }
         .about-details-heading { max-width: 700px; margin: 0 auto 36px; }
         .about-details-heading .section-subtitle { margin-bottom: 0; }
@@ -1588,7 +1588,7 @@ html { scroll-behavior: smooth; }
     z-index: -1;
     background: linear-gradient(110deg, rgba(7, 16, 33, 0.82), rgba(10, 30, 55, 0.58));
 }
-.services-page-video {
+.services-page-image {
     position: absolute;
     inset: 0;
     z-index: -2;
@@ -1624,7 +1624,7 @@ html { scroll-behavior: smooth; }
     .services-page-intro { padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .services-page-video { display: none; }
+    .services-page-hero::before { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
