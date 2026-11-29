@@ -72,7 +72,7 @@
         /* Cap total logged-in time regardless of token renewal. Adjust
            MAX_SESSION_HOURS (or reduce refresh-token lifetime in
            Supabase → Authentication → Settings) to shorten/lengthen. */
-        const MAX_SESSION_HOURS = 8;
+        const MAX_SESSION_HOURS = 2;
         const lastSignIn = Date.parse(user.last_sign_in_at || '') || Date.now();
         if (Date.now() - lastSignIn > MAX_SESSION_HOURS * 60 * 60 * 1000) {
             await sb.auth.signOut();
