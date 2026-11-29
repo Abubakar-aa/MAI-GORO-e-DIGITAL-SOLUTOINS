@@ -34,7 +34,7 @@
         transactions: `<section class="tx-panel"><div class="table-scroll"><table class="ledger-table"><thead><tr><th>Reference</th><th>Description</th><th>Amount</th><th>Balance</th><th>Status</th><th>Date</th></tr></thead><tbody id="txTableBody"><tr><td colspan="6">Loading your transactions…</td></tr></tbody></table></div></section>`,
         settings: `<section class="profile-grid"><article class="profile-card"><h3>Profile details</h3><p class="pc-sub">Update the contact details used for your account.</p><div class="profile-field"><label for="profName">Full name</label><input id="profName" type="text"></div><div class="profile-field"><label for="profEmail">Email address</label><input id="profEmail" type="email" readonly></div><div class="profile-field"><label for="profPhone">Phone number</label><input id="profPhone" type="tel"></div><div class="profile-field"><label for="profAddress">Address</label><input id="profAddress" type="text"></div><button class="profile-submit" id="profileSave" type="button">Save changes</button><div id="profileNotice" class="profile-notice" role="status"></div></article><article class="profile-card"><h3>Change password</h3><p class="pc-sub">Use at least 8 characters and enter your current password.</p><form id="passwordForm" novalidate><div class="profile-field"><label for="pwCurrent">Current password</label><input id="pwCurrent" type="password" autocomplete="current-password"></div><div class="profile-field"><label for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password"></div><div class="profile-field"><label for="pwConfirm">Confirm new password</label><input id="pwConfirm" type="password" autocomplete="new-password"></div><button class="profile-submit" id="pwSubmit" type="submit">Update password</button><div id="pwNotice" class="profile-notice" role="status"></div></form></article></section>`,
         services: `<h2 class="portal-section-title">Available Services &amp; Pricing</h2><p class="pc-sub">Choose a slip type and a lookup method below to generate your NIN or BVN slip.</p><div class="slip-pills" id="slipPills" role="tablist" aria-label="Choose an identity section"><button class="slip-pill is-active" type="button" role="tab" aria-selected="true" data-pill="nin">NIN slips</button><button class="slip-pill" type="button" role="tab" aria-selected="false" data-pill="bvn">BVN slips</button></div><div class="slip-shop-panel" id="slipShopPanel"></div><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
-        modification: `<h2 class="portal-section-title">Branch &amp; online corrections</h2><p class="pc-sub">NIN corrections need a Mai Goro branch visit for live face capture; BVN corrections are completed online. Choose a correction to continue.</p><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
+        modification: `<h2 class="portal-section-title">Modification Menu</h2><div class="inperson-note" role="note"><strong><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Coming soon</strong><p>NIN and BVN corrections — name, date of birth and phone number — are being upgraded and will be available here shortly. Nothing is charged until they go live.</p></div><p class="pc-sub">Need a correction urgently? <a href="contact.html">Contact our team</a> and we will advise you.</p>`,
         cac: `<h2 class="portal-section-title">C.A.C registration services</h2><p class="pc-sub">Have ready: the proposed names, your full name, NIN and phone number, plus your passport photograph and signature (JPG or PNG, up to 5MB each) — they are uploaded securely with the request.</p><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
         history: `<section class="portal-orders"><p class="orders-loading" id="verifyState">Loading your verification requests…</p><div id="verifyList"></div></section>`,
         pins: `<h2 class="portal-section-title">Browse exam PINs</h2><p class="pc-sub">Choose an exam PIN below and request it here — no payment is taken up front. Your PIN orders and deliveries appear under Your PIN orders.</p><div id="serviceGroups"><p class="orders-loading">Loading available PINs…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section><h2 class="portal-section-title">Your PIN orders</h2><section class="portal-orders"><p class="orders-loading" id="ordersState">Loading your orders…</p><div id="ordersList"></div></section>`
@@ -130,7 +130,7 @@
             document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>navigator.clipboard?.writeText(b.dataset.copy));
         }
         if(page==='transactions') await loadTransactions(user);
-        if(page==='services'||page==='modification'||page==='cac'||page==='pins') await loadServices();
+        if(page==='services'||page==='cac'||page==='pins') await loadServices();
         if(page==='history') await loadHistory(user);
         if(page==='pins') await loadPinOrders(user);
     }
@@ -207,6 +207,8 @@
         if(button&&!button.classList.contains('is-active'))button.click();
     }
     async function loadServices(){
+        /* Modification is temporarily marked Coming Soon — no catalogue, no ordering. */
+        if(page==='modification') return;
         /* Old "Browse Exam PINs" links pointed at this page with ?category=exam;
            the PIN catalogue now lives on its own Exam PIN Orders page. */
         if(page==='services'&&new URLSearchParams(location.search).get('category')==='exam'){location.replace('portal-exam-pins.html');return;}
@@ -240,7 +242,7 @@
                 continue;
             }
             const cards=rows.map(service=>serviceCard(service,names[service.code]||service.name,cat));
-            if(cat==='bvn')cards.push(categoryShortcutCard('BVN Modification','Choose a BVN name, date-of-birth, or phone-number correction.','portal-modification.html?category=modification#serviceGroups','View BVN corrections','fa-user-pen','bvn'));
+            if(cat==='bvn')cards.push(categoryShortcutCard('BVN Modification','BVN name, date-of-birth and phone-number corrections are coming soon.','portal-modification.html','Coming soon','fa-user-pen','bvn','Coming soon'));
             if(!cards.length)continue;
             groups.push(serviceGroup(cat,cards,'',page==='services'?'More services':''));
         }
@@ -271,13 +273,13 @@
             +`<span class="svc-card-foot"><span class="svc-card-price${price?'':' is-request'}">${price?money(price):'Price on request'}</span>`
             +`<span class="svc-card-cta">Start request<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></span></a>`;
     }
-    function categoryShortcutCard(name,description,url,action,icon,cat){
+    function categoryShortcutCard(name,description,url,action,icon,cat,priceLabel){
         const image=SERVICE_CATEGORY_IMAGES[cat]||'pin.webp';
         return `<a class="svc-card has-image" data-cat="${cat}" href="${esc(url)}">`
             +serviceImageMarkup(image,name)
             +`<h3 class="svc-card-title">${esc(name)}</h3>`
             +`<p class="svc-card-desc">${esc(description)}</p>`
-            +`<span class="svc-card-foot"><span class="svc-card-price is-request">Correction options</span>`
+            +`<span class="svc-card-foot"><span class="svc-card-price is-request">${esc(priceLabel||'Correction options')}</span>`
             +`<span class="svc-card-cta">${esc(action)}<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></span></a>`;
     }
     function pinCard(product){
@@ -604,6 +606,13 @@
         const panel=document.getElementById('serviceRequestPanel');
         const code=new URLSearchParams(location.search).get('service');
         if(!code)return;
+        if(!panel)return;
+        /* All Modification services are temporarily marked Coming Soon. */
+        if(['mod_nin_name','mod_bvn_name','mod_nin_dob','mod_bvn_dob','mod_nin_phone','mod_bvn_phone'].includes(code)){
+            panel.hidden=false;
+            panel.innerHTML='<p class="orders-empty">Modification is coming soon. NIN and BVN corrections will be available here shortly — nothing is charged until they go live.</p>';
+            return;
+        }
         /* The old per-variant lookups (V3/V4/V5) are retired: the slip shop
            panel below covers NIN and BVN with its own lookup toggle. Checked
            before the catalogue lookup so the message stays friendly even
