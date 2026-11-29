@@ -7,8 +7,8 @@
     <title>Modification Menu | Mai Goro</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="portal-layout.css?v=20261031-dashboard-border-style">
+    <link rel="stylesheet" href="style.css?v=20261130-mobilelogout">
+    <link rel="stylesheet" href="portal-layout.css?v=20261130-drawer1">
     <link rel="icon" type="image/webp" href="img/logo.webp">
 </head>
 <body data-portal-page="modification">
@@ -20,7 +20,7 @@
             <button class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><i class="fa-solid fa-moon"></i></button>
             <button class="burger" id="burger" type="button" aria-label="Toggle menu" aria-expanded="false"><span></span></button>
         </header></div>
-        <div class="mobile-panel" id="mobilePanel" aria-label="Mobile navigation"><a href="index.html" class="nav-link">Home</a><a href="services.html" class="nav-link">Our Services</a><a href="portal-services.html" class="nav-link">Verification</a><a href="contact.html" class="nav-link">Contact Us</a></div>
+        <div class="mobile-panel" id="mobilePanel" aria-label="Mobile navigation"><a href="index.html" class="nav-link">Home</a><a href="services.html" class="nav-link">Our Services</a><a href="portal-services.html" class="nav-link">Verification</a><a href="contact.html" class="nav-link">Contact Us</a><button type="button" class="nav-link mobile-logout" id="mobileLogout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Logout</button></div>
         <div class="portal-loading" id="portalLoading" role="status">Loading your account…</div>
         <main class="portal-main" id="portalMain">
             <div id="portalSidebarMount"></div>
@@ -35,7 +35,7 @@
     <script src="js/shop-config.js"></script>
     <script src="js/slider-config.js"></script>
     <script src="js/account-gate.js?v=20261028-paystack-reason"></script>
-    <script src="js/portal-pages.js?v=20261124-slip-filename1"></script>
+    <script src="js/portal-pages.js?v=20261130-drawer1"></script>
     <footer class="portal-site-footer" aria-label="Portal support">
         <p>&copy; 2026 MAI GORO e-DIGITAL SOLUTIONS</p>
         <a href="mailto:maigoroedigitalsolution@gmail.com">Contact support</a>

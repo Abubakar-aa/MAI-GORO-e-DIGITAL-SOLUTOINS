@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>PIN Stock &amp; Codes | Mai Goro Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--navy:#152a63;--blue:#2563eb;--bg:#f2f5fb;--text:#1f2937;--muted:#6b7280;--border:#e3e8f2;--green:#16a34a}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px 'Poppins',sans-serif}
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px;background:var(--navy);color:#fff}
+    .brand{font-size:18px;font-weight:700}.brand span{color:#7ea4ff}.header-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    #adminEmail{color:#c7d4f5;font-size:13px}a{color:inherit}button,textarea{font:inherit}
+    .header-link,.logout{border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:8px 12px;color:#fff;text-decoration:none;background:transparent;cursor:pointer}
+    main{max-width:940px;margin:28px auto;padding:0 18px 44px}.card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 2px 8px #152a630d}
+    h1{font-size:22px;color:var(--navy);margin:0 0 6px}.hint{color:var(--muted);margin:0 0 16px;line-height:1.65}
+    .notice{padding:12px 14px;border-radius:9px;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;line-height:1.6;margin-bottom:18px}
+    .product{border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+    .product-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+    .product-head b{font-size:15px;color:var(--navy)}
+    .pill{font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap}
+    .pill.in{background:#dcfce7;color:#166534}.pill.out{background:#f3f4f6;color:#6b7280}
+    .product small{display:block;color:var(--muted);margin:3px 0 10px}
+    textarea{width:100%;min-height:80px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;resize:vertical;font:13px/1.5 monospace}
+    .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:9px}
+    .save,.clear{border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}
+    .save{background:var(--blue);color:#fff}.clear{background:#f3f4f6;color:#4b5563}
+    .code-list{margin-top:12px;display:grid;gap:6px}
+    .code-row{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#f9fafc}
+    .code-row code{font:600 12px monospace;color:var(--navy);word-break:break-all;flex:1}
+    .code-del{border:0;border-radius:6px;background:#fee2e2;color:#991b1b;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
+    .code-del:disabled{opacity:.6;cursor:wait}
+    .save:disabled,.clear:disabled{opacity:.6;cursor:wait}
+    #status{display:none;margin:14px 0;padding:11px 13px;border-radius:9px}
+    .status-ok{display:block!important;background:#f0fdf4;color:#166534}.status-error{display:block!important;background:#fef2f2;color:#991b1b}
+    @media(max-width:600px){header{padding:12px 14px;align-items:flex-start}.header-actions{gap:8px}.header-link,.logout{padding:7px 9px}main{margin-top:18px;padding:0 12px 30px}.card{padding:17px}.save,.clear{width:100%}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">MAI<span>GORO</span> · PIN Stock &amp; Codes</div>
+    <div class="header-actions">
+      <a class="header-link" href="index.html">Admin dashboard</a>
+      <span id="adminEmail"></span>
+      <button class="logout" id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <section class="card">
+      <h1>PIN stock &amp; codes</h1>
+      <p class="hint">Availability is set by the codes you paste here — there is no manual on/off switch. Copy the PINs/tokens you bought from your provider and paste them below (one per line). When a customer buys, the next code is delivered to them instantly — no approval needed.</p>
+      <div class="notice"><strong>Important:</strong> each code can be sold only once. Availability on the customer site is counted from the unused codes below. Use “Clear unused” only if you pasted the wrong batch.</div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <div id="products">Loading PIN products…</div>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script>
+    const box=document.getElementById('products'),statusBox=document.getElementById('status');
+    function showStatus(text,ok){statusBox.textContent=text;statusBox.className=ok?'status-ok':'status-error';}
+    async function requireAdmin(){
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session){location.href='login.html';return false;}
+      const {data:isAdmin,error}=await sb.rpc('is_admin');
+      if(error||isAdmin!==true){box.textContent='This page is restricted to administrator accounts.';return false;}
+      document.getElementById('adminEmail').textContent=session.user.email||'';
+      return true;
+    }
+    async function renderCodes(card){
+      const holder=card.querySelector('.code-list');
+      const {data,error}=await sb.rpc('list_pin_codes',{p_product_id:card.dataset.id});
+      if(error){holder.innerHTML='<small>Could not load codes.</small>';return;}
+      if(!data?.length){holder.innerHTML='<small>No codes saved yet.</small>';return;}
+      holder.innerHTML=data.map(c=>`<div class="code-row"><code>${c.code}</code><button class="code-del" type="button" data-code="${c.id}">Delete</button></div>`).join('');
+      holder.querySelectorAll('.code-del').forEach(btn=>btn.addEventListener('click',async()=>{
+        if(!window.confirm('Delete this one PIN code? It will no longer be available for sale.'))return;
+        btn.disabled=true;btn.textContent='Deleting…';
+        const {data:ok,error}=await sb.rpc('delete_pin_code',{p_id:btn.dataset.code});
+        if(error){showStatus(error.message||'Could not delete code.',false);btn.disabled=false;btn.textContent='Delete';return;}
+        showStatus(ok?'PIN code deleted.':'Code was already used or removed.',true);
+        load();
+      }));
+    }
+    async function load(){
+      box.textContent='Loading PIN products…';
+      const {data,error}=await sb.from('pin_products').select('id,exam,name,price,stock_count,active').order('exam');
+      if(error){box.textContent='Could not load PIN products: '+error.message;return;}
+      box.innerHTML=data.map(p=>{
+        const stock=Number(p.stock_count)||0;
+        return `<div class="product" data-id="${p.id}">
+          <div class="product-head"><b>${p.name||p.exam}</b><span class="pill ${stock>0?'in':'out'}">${stock>0?stock+' available':'Not available'}</span></div>
+          <small>₦${Number(p.price).toLocaleString()} each · ${p.active?'active':'inactive'}</small>
+          <textarea placeholder="Paste PIN codes here, one per line…" aria-label="PIN codes for ${p.exam||p.name}"></textarea>
+          <div class="actions"><button class="save" type="button">Add codes</button><button class="clear" type="button">Clear unused</button></div>
+          <div class="code-list"></div>
+        </div>`;
+      }).join('');
+      box.querySelectorAll('.product').forEach(card=>{
+        renderCodes(card);
+        card.querySelector('.save').addEventListener('click',async btn=>{
+          const button=btn.currentTarget,textarea=card.querySelector('textarea');
+          const codes=textarea.value.trim();
+          if(!codes){showStatus('Paste at least one PIN code first.',false);return;}
+          button.disabled=true;button.textContent='Adding…';
+          const {data:added,error}=await sb.rpc('add_pin_codes',{p_product_id:card.dataset.id,p_codes:codes});
+          button.disabled=false;button.textContent='Add codes';
+          if(error){showStatus(error.message||'Could not add codes.',false);return;}
+          showStatus(`${added} PIN code(s) added. Customers can buy them now.`,true);
+          load();
+        });
+        card.querySelector('.clear').addEventListener('click',async btn=>{
+          const button=btn.currentTarget;
+          if(!window.confirm('Remove all unsold codes for this PIN product?'))return;
+          button.disabled=true;button.textContent='Clearing…';
+          const {data:removed,error}=await sb.rpc('clear_pin_codes',{p_product_id:card.dataset.id});
+          button.disabled=false;button.textContent='Clear unused';
+          if(error){showStatus(error.message||'Could not clear codes.',false);return;}
+          showStatus(`${removed} unused code(s) removed.`,true);load();
+        });
+      });
+    }
+    (async()=>{if(await requireAdmin())await load();})();
+    document.getElementById('logout').addEventListener('click',async()=>{await sb.auth.signOut();location.href='login.html';});
+  </script>
+</body>
+</html>

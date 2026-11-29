@@ -18,7 +18,7 @@
     const sidebar = document.getElementById('portalSidebarMount');
 
     sidebar.innerHTML = `
-        <button type="button" class="rail-toggle" id="portalRailToggle" aria-expanded="false" aria-controls="portalShortcuts"><i class="fa-solid fa-bars"></i> Account Menu</button>
+        <button type="button" class="rail-toggle" id="portalRailToggle" aria-expanded="false" aria-controls="portalShortcuts" aria-label="Account menu"><i class="fa-solid fa-bars"></i><span class="rail-toggle-label">Account Menu</span></button>
         <button type="button" class="rail-backdrop" id="railBackdrop" hidden aria-label="Close account menu"></button>
         <nav class="service-shortcuts" id="portalShortcuts" aria-label="Account shortcuts">
             <div class="rail-user"><div class="rail-avatar" id="railAvatar" style="display:grid;place-items:center;font-size:27px;font-weight:700;color:#fff;background:var(--brand)">M</div><h3 class="rail-name" id="railUserName">Customer</h3><div class="rail-wallet">Wallet: <strong class="rail-badge" id="railWalletBalance">…</strong></div></div>
@@ -222,7 +222,7 @@
             if(!pageCategories.includes(cat))continue;
             const rows=(data||[]).filter(service=>codes.includes(service.code)).sort((a,b)=>codes.indexOf(a.code)-codes.indexOf(b.code));
             if(cat==='exam'){
-                const pins=await sb.from('pin_products').select('id,exam,name,price').eq('active',true).order('price');
+                const pins=await sb.from('pin_products').select('id,exam,name,price,stock_count').eq('active',true).order('price');
                 products=pins.error?[]:(pins.data||[]);
                 const cards=products.map(pinCard).concat(rows.map(service=>serviceCard(service,names[service.code]||service.name,cat)));
                 const note=pins.error?'<p class="svc-group-note">Exam PIN prices could not be loaded. Refresh to try again.</p>':'';
@@ -273,12 +273,17 @@
     function pinCard(product){
         const exam=String(product.exam||'').trim();
         const image=PIN_PRODUCT_IMAGES[exam.toLowerCase()]||'pin.webp';
-        return `<a class="svc-card has-image" data-cat="exam" href="${esc(here)}?pin_product=${encodeURIComponent(product.id)}#serviceRequestPanel">`
+        const stock=Number(product.stock_count)||0;
+        const available=stock>0;
+        const href=available?`${esc(here)}?pin_product=${encodeURIComponent(product.id)}#serviceRequestPanel`
+            :`https://wa.me/${esc(WHATSAPP_NUMBER)}?text=${encodeURIComponent(`Hello, do you have ${exam} PIN available? I want to buy.`)}`;
+        return `<a class="svc-card has-image${available?'':' is-unavailable'}" data-cat="exam" href="${href}"${available?'':' target="_blank" rel="noopener"'}>`
             +serviceImageMarkup(image,`${exam} PIN preview`)
+            +`<span class="pin-stock${available?' in':' out'}"><i class="fa-solid ${available?'fa-circle-check':'fa-circle-xmark'}" aria-hidden="true"></i>${available?`${stock} available`:'Not available'}</span>`
             +`<h3 class="svc-card-title">${esc(product.name||exam||'Exam PIN')}</h3>`
             +`<p class="svc-card-desc">Exam PIN for ${esc(exam||'your exam')}.</p>`
             +`<span class="svc-card-foot"><span class="svc-card-price">${money(product.price)}</span>`
-            +`<span class="svc-card-cta">Order PIN<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></span></a>`;
+            +`<span class="svc-card-cta">${available?'Buy PIN':'Contact us'}<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></span></a>`;
     }
     function serviceGroup(cat,cards,foot,title){
         const meta=CATEGORIES[cat]||{title:'Services',icon:'fa-shield-halved'};
@@ -290,6 +295,115 @@
             +`<p class="svc-group-sub">${sub}</p></div></header>`
             +`<div class="svc-grid">${cards.join('')}</div>${foot||''}</section>`;
     }
+    /* Dependency-free PDF receipt for an instantly delivered exam PIN.
+       Built in the browser from the purchase response — no server call. */
+    /* PIN delivery receipt — designed like the business data-sheet sample:
+       deep navy header, light page, white record card with field boxes and
+       a PIN table, and the Mai Goro logo in the footer. */
+    /* PIN delivery receipt — A5 (half of an A4 sheet), styled like the
+       business data-sheet sample: navy header, white record card with
+       field boxes, a PIN table, notice, and the Mai Goro logo footer. */
+    /* PIN delivery receipt — half of an A4 sheet in LANDSCAPE
+       (595 x 421 pt). Navy header with logo, white record card with
+       field boxes, a PIN table and a short notice below the card. */
+    /* PIN delivery receipt — A5 landscape (half of an A4 sheet sideways),
+       styled like the business data-sheet sample. No amount or balance
+       fields: the customer already paid through the wallet flow. */
+    function buildPinReceiptPdf(info){
+        const enc=new TextEncoder();
+        const LOGO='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';
+        const clean=v=>String(v??'').replace(/[^\x20-\x7E]/g,' ').replace(/([\\()])/g,'\\$1');
+        const W=595.28,H=419.53,d=[];
+        const box=(x0,y0,x1,y1,r,g,b)=>d.push(`q ${r} ${g} ${b} rg ${x0} ${y0.toFixed(2)} ${(x1-x0).toFixed(2)} ${(y1-y0).toFixed(2)} re f Q`);
+        const stroke=(x0,y0,x1,y1,r,g,b)=>d.push(`q ${r} ${g} ${b} RG 0.6 w ${x0} ${y0.toFixed(2)} ${(x1-x0).toFixed(2)} ${(y1-y0).toFixed(2)} re S Q`);
+        const line=(x0,y,x1,r,g,b)=>d.push(`q ${r} ${g} ${b} RG 0.5 w ${x0} ${y.toFixed(2)} m ${x1} ${y.toFixed(2)} l S Q`);
+        const txt=(x,y,str,size=9,font='F1',r=0.08,g=0.12,b=0.18)=>d.push(`BT /${font} ${size} Tf ${r} ${g} ${b} rg ${x.toFixed(2)} ${y.toFixed(2)} Td (${clean(str)}) Tj ET`);
+        const center=(str,size,font,y,r,g,b)=>txt((W-str.length*size*0.52)/2,y,str,size,font,r,g,b);
+        const roundBox=(x0,y0,x1,y1,rad,r,g,b)=>{
+            const k=rad*0.55228475;
+            d.push(`q ${r} ${g} ${b} rg ${x0+rad} ${y0} m ${x1-rad} ${y0} l ${x1-rad+k} ${y0} ${x1} ${y0+rad-k} ${x1} ${y0+rad} c ${x1} ${y1-rad} l ${x1} ${y1-rad+k} ${x1-rad+k} ${y1} ${x1-rad} ${y1} c ${x0+rad} ${y1} l ${x0+rad-k} ${y1} ${x0} ${y1-rad+k} ${x0} ${y1-rad} c ${x0} ${y0+rad} l ${x0} ${y0+rad-k} ${x0+rad-k} ${y0} ${x0+rad} ${y0} c h f Q`);
+        };
+        box(0,0,W,H,0.95,0.965,0.98);
+        box(0,H-78,W,H,0.055,0.12,0.23);
+        box(0,H-81,W,H-78,0.22,0.84,0.76);
+        // Brand mark and clear receipt identity in the header.
+        roundBox(28,H-64,76,H-16,9,1,1,1);
+        txt(88,H-34,'MAI GORO',12,'F4',1,1,1);
+        txt(88,H-49,'E-DIGITAL SOLUTIONS',6.5,'F2',0.73,0.81,0.91);
+        txt(374,H-34,'EXAM PIN RECEIPT',12,'F4',1,1,1);
+        txt(374,H-50,'CUSTOMER COPY',6.5,'F2',0.73,0.81,0.91);
+        roundBox(520,H-55,558,H-31,8,0.08,0.48,0.38);
+        txt(526,H-46,'SECURE',6.2,'F2',1,1,1);
+        // Main receipt card
+        roundBox(26,48,569,H-92,12,1,1,1);
+        stroke(26,48,569,H-92,0.86,0.89,0.93);
+        txt(42,H-111,'Your exam PINs',13,'F4',0.08,0.14,0.25);
+        txt(42,H-127,'Keep this receipt as proof of PIN delivery.',7.5,'F1',0.39,0.45,0.54);
+        line(42,H-137,553,0.89,0.91,0.94);
+        const examName=String(info.product_name||info.exam||'Exam PIN');
+        txt(42,H-153,'EXAM / PRODUCT',6.5,'F2',0.39,0.45,0.54);
+        roundBox(42,H-190,553,H-158,6,0.94,0.97,0.99);
+        txt(52,H-179,examName,16,'F4',0.08,0.14,0.25);
+        const field=(label,value,x,y,w,size=8)=>{
+            txt(x,y+14,label,6.2,'F2',0.39,0.45,0.54);
+            roundBox(x,y-17,x+w,y+7,5,0.975,0.98,0.99);
+            txt(x+7,y-7,String(value),size,'F2',0.12,0.19,0.29);
+        };
+        field('QUANTITY',(info.quantity||1)+' PIN'+(Number(info.quantity)>1?'s':''),42,H-220,120);
+        field('DATE',info.date||new Date().toLocaleString('en-NG'),172,H-220,180,7.5);
+        field('CUSTOMER',info.customer||'-',362,H-220,191,7.5);
+        // Compact, legible PIN delivery table
+        const ty=H-252;
+        roundBox(42,ty-22,553,ty,5,0.055,0.12,0.23);
+        txt(51,ty-15,'#',7,'F2',1,1,1);
+        txt(82,ty-15,'PIN CODE / TOKEN',7,'F2',1,1,1);
+        txt(458,ty-15,'STATUS',7,'F2',1,1,1);
+        const codes=String(info.codes||'').split(/\r?\n/).map(c=>c.trim()).filter(Boolean);
+        codes.slice(0,4).forEach((code,i)=>{
+            const top=ty-24-i*21, bottom=top-20, baseline=top-13;
+            if(i%2===0) box(42,bottom,553,top,0.975,0.98,0.99);
+            line(42,bottom,553,0.9,0.92,0.95);
+            txt(51,baseline,String(i+1).padStart(2,'0'),7.5,'F2',0.39,0.45,0.54);
+            txt(82,baseline,code,9,'F3',0.08,0.14,0.25);
+            roundBox(458,baseline-3,525,baseline+9,5,0.88,0.97,0.93);
+            txt(463,baseline+1,'DELIVERED',5.2,'F2',0.08,0.48,0.36);
+        });
+        if(codes.length>4) txt(82,55,'View your portal order for the remaining PINs.',6.5,'F1',0.39,0.45,0.54);
+        // Customer-facing handling reminder and support line
+        txt(42,31,'Keep your PINs private and store this receipt safely.',6.5,'F1',0.39,0.45,0.54);
+        txt(42,18,'Need help? WhatsApp +234 906 799 7551',6.5,'F2',0.08,0.38,0.42);
+        const bin=atob(LOGO),bytes=new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+        d.push(`q 38 0 0 38 33 ${(H-59).toFixed(2)} cm /ImLogo Do Q`);
+        const stream=enc.encode(d.join('\n'));
+        const objects=[
+            {h:'<< /Type /Catalog /Pages 2 0 R >>\n'},
+            {h:'<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n'},
+            {h:'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 419.53] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> /XObject << /ImLogo 9 0 R >> >> /Contents 8 0 R >>\n'},
+            {h:'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\n'},
+            {h:'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\n'},
+            {h:'<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\n'},
+            {h:'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>\n'},
+            {h:`<< /Length ${stream.length} >>\nstream\n`,data:stream,t:'\nendstream\n'},
+            {h:'<< /Type /XObject /Subtype /Image /Width 220 /Height 220 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',data:bytes,t:'\nendstream\n'},
+        ];
+        const chunks=[enc.encode('%PDF-1.4\n')],offsets=[];let total=chunks[0].length;
+        objects.forEach((o,i)=>{
+            offsets.push(total);
+            const h=enc.encode(`${i+1} 0 obj\n${o.h}`);chunks.push(h);total+=h.length;
+            if(o.data){chunks.push(o.data);total+=o.data.length;}
+            const t=enc.encode((o.t||'')+'endobj\n');chunks.push(t);total+=t.length;
+        });
+        let xref=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;
+        for(const o of offsets)xref+=String(o).padStart(10,'0')+' 00000 n \n';
+        xref+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${total}\n%%EOF`;
+        const tail=enc.encode(xref);
+        const out=new Uint8Array(total+tail.length);
+        let at=0;for(const c of chunks){out.set(c,at);at+=c.length;}
+        out.set(tail,at);
+        return out;
+    }
+
     async function openPinOrderRequest(products){
         const productId=new URLSearchParams(location.search).get('pin_product');
         if(!productId)return;
@@ -297,21 +411,46 @@
         const product=(products||[]).find(item=>String(item.id)===productId);
         panel.hidden=false;
         if(!product){panel.innerHTML='<p class="orders-empty">That PIN product is unavailable. Choose an active product from the Exam PINs menu.</p>';return;}
-        panel.innerHTML=`<div class="request-heading"><div><h2>Order ${esc(product.name)}</h2><p>${esc(product.exam)} · ${money(product.price)} per PIN</p></div><strong id="pinOrderTotal">${money(product.price)}</strong></div><form id="pinOrderForm" novalidate><div class="request-fields"><label class="request-field" for="pinOrderQuantity">Quantity (1–100)<input id="pinOrderQuantity" type="number" min="1" max="100" step="1" value="1" required></label></div><p class="request-note">This submits an order request only. It does not charge your wallet or collect payment. Our team will contact you to arrange payment; PINs are delivered after payment is confirmed.</p><div class="request-actions"><button class="profile-submit" id="pinOrderSubmit" type="submit">Submit order request</button><a class="v-btn v-btn-copy" href="portal-exam-pins.html">View my PIN orders</a></div><div class="profile-notice" id="pinOrderNotice" role="status"></div></form>`;
+        const exam=String(product.exam||'').trim(), stock=Number(product.stock_count)||0;
+        const waLink=`https://wa.me/${encodeURIComponent(WHATSAPP_NUMBER)}?text=${encodeURIComponent(`Hello, do you have ${exam} PIN available? I want to buy.`)}`;
+        if(stock<=0){
+            panel.innerHTML=`<div class="request-success"><span class="cat-icon-wrap exam"><i class="fa-solid fa-circle-xmark"></i></span><h2>${esc(product.name)} is not available</h2><p>We currently have no ${esc(exam)} PINs in stock. Message us and we’ll tell you when they arrive.</p><div class="request-actions"><a class="profile-submit" href="${esc(waLink)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Message us on WhatsApp</a><a class="v-btn v-btn-copy" href="portal-exam-pins.html">Back to exam PINs</a></div></div>`;
+            panel.scrollIntoView({behavior:'smooth',block:'start'});return;
+        }
+        const maxQty=Math.min(100,stock);
+        panel.innerHTML=`<div class="request-heading"><div><h2>Buy ${esc(product.name)}</h2><p>${esc(exam)} · ${money(product.price)} each · <strong>${stock} available</strong></p></div><strong id="pinOrderTotal">${money(product.price)}</strong></div><form id="pinOrderForm" novalidate><div class="request-fields"><label class="request-field" for="pinOrderQuantity">Quantity (1–${maxQty})<input id="pinOrderQuantity" type="number" min="1" max="${maxQty}" step="1" value="1" required></label></div><p class="request-note">Your wallet will be charged ${money(product.price)} per PIN on purchase. Fund your wallet first if your balance is low. Your PIN code(s) will appear here instantly after purchase.</p><div class="request-actions"><button class="profile-submit" id="pinOrderSubmit" type="submit">Buy PIN</button><a class="v-btn v-btn-copy" href="portal-wallet.html">Fund wallet</a></div><div class="profile-notice" id="pinOrderNotice" role="status"></div></form>`;
         panel.scrollIntoView({behavior:'smooth',block:'start'});
         const quantityInput=document.getElementById('pinOrderQuantity');
-        quantityInput.addEventListener('input',()=>{const quantity=Math.min(100,Math.max(1,Number(quantityInput.value)||1));document.getElementById('pinOrderTotal').textContent=money(Number(product.price)*quantity);});
+        quantityInput.addEventListener('input',()=>{const quantity=Math.min(maxQty,Math.max(1,Number(quantityInput.value)||1));quantityInput.value=quantity;document.getElementById('pinOrderTotal').textContent=money(Number(product.price)*quantity);});
         document.getElementById('pinOrderForm').addEventListener('submit',async event=>{
             event.preventDefault();const notice=document.getElementById('pinOrderNotice'),button=document.getElementById('pinOrderSubmit');notice.className='profile-notice visible';
             const quantity=Number(quantityInput.value);
-            if(!Number.isInteger(quantity)||quantity<1||quantity>100){notice.classList.add('err');notice.textContent='Enter a quantity between 1 and 100.';quantityInput.focus();return;}
-            const {data:sessionData,error:sessionError}=await sb.auth.getSession(),customer=sessionData?.session?.user;if(sessionError||!customer){location.replace('login.html?next='+encodeURIComponent('portal-services.html?pin_product='+productId));return;}
-            const metadata=customer.user_metadata||{},customerName=String(metadata.full_name||metadata.name||'').trim(),customerPhone=String(metadata.phone||metadata.phone_number||'').trim();if(!customerName||!customerPhone){notice.classList.add('err');notice.textContent='Add your full name and phone number in Account Settings before ordering.';return;}
-            const total=Number(product.price)*quantity;if(!window.confirm(`Submit an order request for ${quantity} × ${product.name} (${money(total)})?\n\nNo payment is collected now. Our team will contact you with payment instructions.`))return;
-            button.disabled=true;button.textContent='Submitting…';
-            try{const orderCode='MG-'+crypto.randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();const {data:order,error}=await sb.from('pin_orders').insert({order_code:orderCode,user_id:customer.id,user_email:customer.email,customer_name:customerName,customer_phone:customerPhone,product_id:product.id,quantity,status:'pending',customer_note:'Order request submitted in Verification Services; payment is pending confirmation.'}).select('order_code,product_name,amount').single();if(error)throw error;
-                panel.innerHTML=`<div class="request-success"><span class="cat-icon-wrap nin"><i class="fa-solid fa-check"></i></span><h2>PIN order request received</h2><p>${esc(order?.product_name||product.name)} × ${quantity} · ${money(order?.amount??total)}</p><p>Order reference: <strong>${esc(order?.order_code||orderCode)}</strong></p><p>We’ll contact you to arrange payment. No payment was taken, and PINs will be released after payment is confirmed.</p><a class="profile-submit" href="portal-exam-pins.html">View my PIN orders</a></div>`;
-            }catch(error){notice.classList.add('err');notice.textContent=error.message||'Could not submit this order request. Please try again.';button.disabled=false;button.textContent='Submit order request';}
+            if(!Number.isInteger(quantity)||quantity<1||quantity>maxQty){notice.classList.add('err');notice.textContent=`Choose between 1 and ${maxQty} PINs.`;quantityInput.focus();return;}
+            const {data:sessionData,error:sessionError}=await sb.auth.getSession(),customer=sessionData?.session?.user;
+            if(sessionError||!customer){location.replace('login.html?next='+encodeURIComponent('portal-exam-pins.html?pin_product='+productId));return;}
+            const total=Number(product.price)*quantity;
+            if(!window.confirm(`Buy ${quantity} × ${product.name} for ${money(total)} from your wallet?\n\nYour balance will be charged now and your PIN code(s) will be shown immediately.`))return;
+            button.disabled=true;button.textContent='Buying…';
+            try{
+                const {data:purchase,error}=await sb.rpc('buy_pin',{p_product_id:product.id,p_quantity:quantity});
+                if(error)throw error;
+                if(!purchase?.ok)throw new Error(purchase?.message||'Could not complete the purchase.');
+                const codes=String(purchase.delivered_codes||'').split(/\r?\n/).map(c=>c.trim()).filter(Boolean);
+                const codesHtml=codes.length?`<div class="pin-delivered"><h3>Your PIN code${codes.length===1?'':'s'}</h3>${codes.map((code,i)=>`<div class="pin-delivered-row"><span>${codes.length===1?'PIN':`PIN ${i+1}`}</span><code>${esc(code)}</code><button class="v-btn v-btn-copy" type="button" data-copy-code="${esc(code)}"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy</button></div>`).join('')}<p class="pin-delivered-note">Save these codes now. They are also in <a href="portal-history.html">your PIN orders</a>.</p></div>`:'';
+                panel.innerHTML=`<div class="request-success"><span class="cat-icon-wrap exam"><i class="fa-solid fa-check"></i></span><h2>PIN purchase confirmed</h2><p>${esc(purchase.product_name||product.name)} × ${quantity} · ${money(purchase.amount)} charged from your wallet.</p><p>Order reference: <strong>${esc(purchase.order_code||'—')}</strong></p>${codesHtml}<p>Wallet balance: <strong>${money(purchase.balance)}</strong></p><a class="profile-submit" id="pinReceipt" download><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Download PIN receipt (PDF)</a><a class="v-btn v-btn-copy" href="portal-exam-pins.html">View my PIN orders</a></div>`;
+                panel.querySelectorAll('[data-copy-code]').forEach(btn=>btn.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(btn.dataset.copyCode);btn.textContent='Copied!';}catch(e){prompt('Copy this PIN:',btn.dataset.copyCode);}}));
+                const receiptBtn=panel.querySelector('#pinReceipt');
+                if(receiptBtn){
+                    const pdf=buildPinReceiptPdf({exam:product.exam||'',order_code:purchase.order_code,product_name:purchase.product_name||product.name,quantity:purchase.quantity||quantity,amount:purchase.amount||total,balance:purchase.balance,codes:purchase.delivered_codes,date:new Date().toLocaleString('en-NG'),customer:customerName||''});
+                    const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+                    receiptBtn.href=url;receiptBtn.download=`${String(codes[0]||'pin').replace(/[^A-Za-z0-9]/g,'')}_receipt.pdf`;
+                }
+            }catch(error){
+                const msg=String(error.message||'');
+                notice.classList.add('err');
+                notice.textContent=/wallet|balance|fund/i.test(msg)?'Not enough wallet balance. Please fund your wallet first, then try again.':(/stock|available/i.test(msg)?'Sorry, that many PINs are no longer available. Refresh the page.':(msg||'Could not complete this purchase. Please try again.'));
+                button.disabled=false;button.textContent='Buy PIN';
+            }
         });
     }
     /* ─── NIN/BVN slip shop ────────────────────────────────────────────
@@ -534,8 +673,30 @@
         list.onclick=event=>{const btn=event.target.closest('[data-slip-path]');if(!btn||btn.disabled)return;event.preventDefault();btn.disabled=true;sb.storage.from('slips').createSignedUrl(btn.dataset.slipPath,300).then(({data:signed,error:signError})=>{btn.disabled=false;if(signError||!signed?.signedUrl){alert('Could not create the slip download link. Refresh and try again.');return;}const item=btn.closest('[data-slip-file]');const a=document.createElement('a');a.href=signed.signedUrl;a.download=item?item.dataset.slipFile:'slip.pdf';document.body.appendChild(a);a.click();a.remove();});};
     }
     async function loadPinOrders(user){
-        const state=document.getElementById('ordersState'),list=document.getElementById('ordersList');const {data,error}=await sb.from('pin_orders').select('order_code,product_name,quantity,amount,status,delivered_codes,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(50);
-        if(error){state.textContent='Could not load exam PIN orders. Refresh to retry.';return;}if(!data?.length){state.textContent='No PIN orders yet. Use Browse exam PINs to see available products.';return;}state.remove();list.innerHTML=data.map(o=>`<article class="order-item"><div><b>${esc(o.product_name||'Exam PIN')} × ${esc(o.quantity)}</b><small class="tx-date">${esc(o.order_code||'—')} · ${date(o.created_at)}</small></div><strong>${money(o.amount)}</strong><span class="order-status ${esc(o.status)}">${esc(o.status)}</span>${o.status==='approved'&&o.delivered_codes?`<pre class="verify-result">${esc(o.delivered_codes)}</pre>`:''}</article>`).join('');
+        const state=document.getElementById('ordersState'),list=document.getElementById('ordersList');
+        const {data,error}=await sb.from('pin_orders').select('id,order_code,product_name,quantity,amount,status,delivered_codes,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(50);
+        if(error){state.textContent='Could not load exam PIN orders. Refresh to retry.';return;}
+        if(!data?.length){state.textContent='No PIN orders yet. Use Browse exam PINs to see available products.';return;}
+        state.remove();
+        const customerName=String((user.user_metadata||{}).full_name||(user.user_metadata||{}).name||'').trim();
+        list.innerHTML=data.map(o=>{
+            const codes=String(o.delivered_codes||'').split(/\r?\n/).filter(c=>c.trim());
+            return `<article class="order-item" data-ref="${esc(o.order_code||'')}" data-product="${esc(o.product_name||'Exam PIN')}" data-exam="${esc(String(o.product_name||'').replace(/\s+(Result PIN|Token|PIN)$/i,''))}" data-code="${esc(codes[0]?.trim()||'')}" data-qty="${Number(o.quantity)||1}" data-amount="${Number(o.amount)||0}" data-date="${esc(date(o.created_at))}" data-customer="${esc(customerName)}">
+              <div><b>${esc(o.product_name||'Exam PIN')} × ${esc(o.quantity)}</b><small class="tx-date">${esc(o.order_code||'—')} · ${date(o.created_at)}</small></div>
+              <strong>${money(o.amount)}</strong><span class="order-status ${esc(o.status)}">${esc(o.status)}</span>
+              ${o.status==='approved'&&codes.length?`<pre class="verify-result">${esc(o.delivered_codes)}</pre><button class="v-btn v-btn-copy history-pdf" type="button"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> PDF receipt</button>`:''}
+            </article>`;
+        }).join('');
+        list.onclick=event=>{
+            const btn=event.target.closest('.history-pdf');if(!btn)return;
+            const a=btn.closest('[data-ref]');
+            const pdf=buildPinReceiptPdf({exam:a.dataset.exam||a.dataset.product,order_code:a.dataset.ref,product_name:a.dataset.product,quantity:Number(a.dataset.qty),amount:Number(a.dataset.amount),balance:'',codes:a.dataset.code,date:a.dataset.date,customer:a.dataset.customer});
+            const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+            const link=document.createElement('a');link.href=url;
+            link.download=`${String(a.dataset.code||'pin').replace(/[^A-Za-z0-9]/g,'')}_receipt.pdf`;
+            document.body.appendChild(link);link.click();link.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),60000);
+        };
     }
 
     /* Startup can stall on a slow network or an auth-token refresh. Say so
