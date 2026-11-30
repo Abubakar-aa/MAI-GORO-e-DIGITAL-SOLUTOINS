@@ -445,6 +445,8 @@
         body.dark-mode .slip-choice.is-selected > i { color: var(--teal); }
         /* ─── Slip shop (NIN/BVN pills, slip-type cards, charge bar) ─── */
         .slip-pills { display: inline-flex; gap: 8px; padding: 6px; margin: 2px 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+        .slip-divider { height: 1px; margin: 2px 0 16px; border: 0; background: var(--border); }
+        body.dark-mode .slip-divider { background: var(--dark-border); }
         .slip-pill { padding: 9px 22px; border: 0; border-radius: 999px; background: transparent; color: var(--text-muted); font: 700 13px 'DM Sans',sans-serif; cursor: pointer; transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
         .slip-pill:hover { color: var(--text); }
         .slip-pill:focus-visible { outline: 3px solid rgba(36,93,168,.35); outline-offset: 2px; }

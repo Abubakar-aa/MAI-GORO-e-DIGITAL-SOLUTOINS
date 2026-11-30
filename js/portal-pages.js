@@ -33,7 +33,7 @@
         wallet: `<section class="dash-cards-row"><article class="dash-card"><div class="dash-card-title">Available balance</div><div class="dash-card-val" id="walletBalance">—</div><div class="dash-card-sub" id="walletSub">Loading your wallet…</div><div class="dash-card-actions"><a href="fund-wallet.html" class="v-btn v-btn-copy">Fund wallet</a><a href="portal-transactions.html" class="v-btn v-btn-copy">Transaction history</a></div></article><article class="dash-card"><div class="dash-card-title">Dedicated Funding Account</div><div id="fundingAccount"><div class="dash-card-val dash-card-val-sm" id="fundingAccountState">Checking…</div><div class="dash-card-sub" id="fundingAccountSub">Loading your assigned account details.</div></div><div class="dash-card-actions"><a href="fund-wallet.html" class="v-btn v-btn-copy">Funding options</a></div></article></section>`,
         transactions: `<section class="tx-panel"><div class="table-scroll"><table class="ledger-table"><thead><tr><th>Reference</th><th>Description</th><th>Amount</th><th>Balance</th><th>Status</th><th>Date</th></tr></thead><tbody id="txTableBody"><tr><td colspan="6">Loading your transactions…</td></tr></tbody></table></div></section>`,
         settings: `<section class="profile-grid"><article class="profile-card"><h3>Profile details</h3><p class="pc-sub">Update the contact details used for your account.</p><div class="profile-field"><label for="profName">Full name</label><input id="profName" type="text"></div><div class="profile-field"><label for="profEmail">Email address</label><input id="profEmail" type="email" readonly></div><div class="profile-field"><label for="profPhone">Phone number</label><input id="profPhone" type="tel"></div><div class="profile-field"><label for="profAddress">Address</label><input id="profAddress" type="text"></div><button class="profile-submit" id="profileSave" type="button">Save changes</button><div id="profileNotice" class="profile-notice" role="status"></div></article><article class="profile-card"><h3>Change password</h3><p class="pc-sub">Use at least 8 characters and enter your current password.</p><form id="passwordForm" novalidate><div class="profile-field"><label for="pwCurrent">Current password</label><input id="pwCurrent" type="password" autocomplete="current-password"></div><div class="profile-field"><label for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password"></div><div class="profile-field"><label for="pwConfirm">Confirm new password</label><input id="pwConfirm" type="password" autocomplete="new-password"></div><button class="profile-submit" id="pwSubmit" type="submit">Update password</button><div id="pwNotice" class="profile-notice" role="status"></div></form></article></section>`,
-        services: `<h2 class="portal-section-title">Available Services &amp; Pricing</h2><p class="pc-sub">Choose a slip type and a lookup method below to generate your NIN or BVN slip.</p><div class="slip-pills" id="slipPills" role="tablist" aria-label="Choose an identity section"><button class="slip-pill is-active" type="button" role="tab" aria-selected="true" data-pill="nin">NIN slips</button><button class="slip-pill" type="button" role="tab" aria-selected="false" data-pill="bvn">BVN slips</button></div><div class="slip-shop-panel" id="slipShopPanel"></div><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
+        services: `<h2 class="portal-section-title">Available Services &amp; Pricing</h2><p class="pc-sub">Choose a slip type and a lookup method below to generate your NIN or BVN slip.</p><hr class="slip-divider" aria-hidden="true"><div class="slip-pills" id="slipPills" role="tablist" aria-label="Choose an identity section"><button class="slip-pill is-active" type="button" role="tab" aria-selected="true" data-pill="nin">NIN slips</button><button class="slip-pill" type="button" role="tab" aria-selected="false" data-pill="bvn">BVN slips</button></div><div class="slip-shop-panel" id="slipShopPanel"></div><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
         modification: `<h2 class="portal-section-title">Modification Menu</h2><div class="inperson-note" role="note"><strong><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Coming soon</strong><p>NIN and BVN corrections — name, date of birth and phone number — are being upgraded and will be available here shortly. Nothing is charged until they go live.</p></div><p class="pc-sub">Need a correction urgently? <a href="contact.html">Contact our team</a> and we will advise you.</p>`,
         cac: `<h2 class="portal-section-title">C.A.C registration services</h2><p class="pc-sub">Have ready: the proposed names, your full name, NIN and phone number, plus your passport photograph and signature (JPG or PNG, up to 5MB each) — they are uploaded securely with the request.</p><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
         history: `<section class="portal-orders"><p class="orders-loading" id="verifyState">Loading your verification requests…</p><div id="verifyList"></div></section>`,
@@ -490,6 +490,54 @@
         const body=fields.map(([id,label,type])=>`<label class="request-field"><span>${esc(label)} *</span><input id="${id}" type="${type}" required ${['slipNin','slipBvn'].includes(id)?'maxlength="11" inputmode="numeric" placeholder="11 digits"':''}></label>`).join('');
         return `<div class="request-fields${fields.length===1?' slip-single':''}" id="slipFields">${body}</div>`;
     }
+    /* Render the first page of a generated slip PDF as an image so the
+       customer can confirm the details before downloading. pdf.js is loaded
+       on demand from a CDN; if it fails we fall back to an inline PDF frame. */
+    let pdfJsLoader=null;
+    function loadPdfJs(){
+        if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+        if(pdfJsLoader)return pdfJsLoader;
+        pdfJsLoader=new Promise((resolve,reject)=>{
+            const script=document.createElement('script');
+            script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            script.onload=()=>{
+                try{
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    resolve(window.pdfjsLib);
+                }catch(error){reject(error);}
+            };
+            script.onerror=()=>reject(new Error('pdf.js failed to load'));
+            document.head.appendChild(script);
+        });
+        return pdfJsLoader;
+    }
+    async function renderSlipPreview(container,bytes,fallbackUrl){
+        if(!container)return;
+        try{
+            const pdfjsLib=await loadPdfJs();
+            const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
+            const page=await pdf.getPage(1);
+            const base=page.getViewport({scale:1});
+            const maxWidth=Math.min(container.clientWidth||680,760);
+            const scale=Math.max(1,Math.min(2.2,maxWidth/base.width));
+            const viewport=page.getViewport({scale});
+            const canvas=document.createElement('canvas');
+            canvas.width=Math.ceil(viewport.width);
+            canvas.height=Math.ceil(viewport.height);
+            canvas.style.width='100%';
+            canvas.style.height='auto';
+            canvas.style.display='block';
+            await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+            container.innerHTML='';
+            container.appendChild(canvas);
+        }catch(error){
+            if(fallbackUrl){
+                container.innerHTML='<iframe src="'+fallbackUrl+'" title="Slip preview" style="width:100%;height:540px;border:0;display:block"></iframe>';
+            }else{
+                container.innerHTML='<p style="padding:16px;margin:0;color:#5b6b7a">Preview is not available in this browser. You can still download the PDF below.</p>';
+            }
+        }
+    }
     function openSlipPanel(panel,kind,services){
         const shop=kind==='bvn'?SLIP_SHOPS.bvn:SLIP_SHOPS.nin;
         const slips=shop.slips.map(slipCode=>services.find(item=>item.code===slipCode)).filter(Boolean);
@@ -582,17 +630,20 @@
                 }
                 const u=data.user_data||{};
                 const rows=[['NIN',u.nin],['Name',[u.first_name,u.middle_name,u.last_name].filter(Boolean).join(' ')],['Gender',u.gender],['Date of birth',u.date_of_birth],['Phone',u.phone_number],['Address',u.address]].filter(row=>row[1]);
-                panel.innerHTML=`<div class="request-success"><span class="cat-icon-wrap nin"><i class="fa-solid fa-check"></i></span><h2>Slip generated</h2><p>${esc(slip.name)} · ${chargeFmt(data.amount)} charged from your wallet.</p><dl class="slip-result">${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl><a class="profile-submit" id="slipDownload"><i class="fa-solid fa-download" aria-hidden="true"></i> Download slip PDF</a><p class="slip-success-note">Also saved in <a href="portal-history.html">your history</a> — you can download it again any time.</p></div>`;
+                panel.innerHTML=`<div class="request-success"><span class="cat-icon-wrap nin"><i class="fa-solid fa-check"></i></span><h2>Slip generated</h2><p>${esc(slip.name)} · ${chargeFmt(data.amount)} charged from your wallet.</p><dl class="slip-result">${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl><p class="pc-sub" style="margin:16px 0 8px">Preview — check that the name, photo and details match before you download.</p><div id="slipPreview" style="margin:0 0 16px;border:1px solid rgba(12,48,65,.16);border-radius:12px;overflow:hidden;background:#f6f8fb;min-height:140px;display:flex;align-items:center;justify-content:center"><p style="padding:18px;margin:0;color:#5b6b7a">Preparing preview…</p></div><a class="profile-submit" id="slipDownload"><i class="fa-solid fa-download" aria-hidden="true"></i> Download slip PDF</a><p class="slip-success-note">Also saved in <a href="portal-history.html">your history</a> — you can download it again any time.</p></div>`;
                 const link=panel.querySelector('#slipDownload');
                 const slipType=slip.code.replace(/^(nin|bvn)_/,'');
                 const slipNumber=String(u.nin||u.bvn||values.slipNin||values.slipBvn||values.slipPhone||'slip').replace(/[^\dA-Za-z]/g,'');
+                const preview=panel.querySelector('#slipPreview');
                 if(data.pdf_base64){
                     const chars=atob(data.pdf_base64);
                     const bytes=new Uint8Array(chars.length);
                     for(let i=0;i<chars.length;i++)bytes[i]=chars.charCodeAt(i);
                     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
                     link.href=url;link.download=`${slipNumber}_${slipType}.pdf`;
+                    renderSlipPreview(preview,bytes.slice(),url);
                 }else{
+                    if(preview)preview.remove();
                     link.removeAttribute('href');link.style.display='none';
                 }
             }catch(error){
