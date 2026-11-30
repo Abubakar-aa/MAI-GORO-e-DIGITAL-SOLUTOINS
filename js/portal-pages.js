@@ -559,7 +559,7 @@
             +`<div class="slip-step"><h3 class="slip-step-title">Select slip type</h3><div class="slip-type-grid${slips.length===2?' two-up':''}" role="radiogroup" aria-label="Select slip type">${cards}</div></div>`
             +lookupPills
             +`<div class="slip-step" id="slipFieldStep">${slipFieldsHtml(lookup)}</div>`
-            +`<div class="slip-charge-bar"><span class="slip-charge">Charge <b id="slipCharge">${chargeFmt(slips[0].price)}</b></span><button class="slip-generate" id="slipGenerate" type="submit">Generate slip</button></div>`
+            +`<div class="slip-charge-bar"><span class="slip-charge">Charge <b id="slipCharge">${chargeFmt(slips[0].price)}</b></span><button class="slip-generate" id="slipGenerate" type="submit">Verify</button></div>`
             +`<p class="request-note">Your wallet is charged instantly on submit. The verified record and your slip PDF are ready immediately.</p>`
             +`<div class="profile-notice" id="slipNotice" role="status"></div></form>`;
         const chosenSlip=()=>slips.find(slip=>slip.code===slipId)||slips[0];
@@ -616,7 +616,7 @@
             if(!customerName||!customerPhone){notice.classList.add('err');notice.textContent='Add your full name and phone number in Account Settings before submitting.';return;}
             const lookupLabel=(shop.lookups.find(([kind])=>kind===lookup)||['',''])[1];
             if(!window.confirm(`Charge ${chargeFmt(slip.price)} from your wallet and generate your ${slip.name} now?\n\nLookup method: ${lookupLabel}\n\nYour wallet is charged only if the slip is generated successfully.`))return;
-            button.disabled=true;button.textContent='Generating…';
+            button.disabled=true;button.textContent='Verifying…';
             try{
                 const payload={slip_code:slip.code,lookup_method:lookup,nin:values.slipNin||undefined,bvn:values.slipBvn||undefined,phone:values.slipPhone||undefined,name:values.slipName||undefined,dob:values.slipDob||undefined};
                 const {data,error}=await sb.functions.invoke('verify-slip',{body:payload});
@@ -625,7 +625,7 @@
                     notice.classList.add('err');
                     if(data?.error==='insufficient_balance'){notice.textContent=`Your wallet balance (${chargeFmt(data?.balance||0)}) is not enough. Fund your wallet, then try again.`;}
                     else notice.textContent=data?.message||'Could not generate this slip. Nothing was charged. Please try again.';
-                    button.disabled=false;button.textContent='Generate slip';return;
+                    button.disabled=false;button.textContent='Verify';return;
                 }
                 const u=data.user_data||{};
                 const rows=[['NIN',u.nin],['Name',[u.first_name,u.middle_name,u.last_name].filter(Boolean).join(' ')],['Gender',u.gender],['Date of birth',u.date_of_birth],['Phone',u.phone_number],['Address',u.address]].filter(row=>row[1]);
@@ -648,7 +648,7 @@
             }catch(error){
                 notice.classList.add('err');
                 notice.textContent=error.message||'Could not generate this slip. Please try again.';
-                button.disabled=false;button.textContent='Generate slip';
+                button.disabled=false;button.textContent='Verify';
             }
         });
     }
