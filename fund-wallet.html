@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="portal-layout.css?v=20261130-fundrail">
     <link rel="icon" type="image/webp" href="img/logo.webp">
     <style>
         .fund-main { max-width: 700px; margin: 0 auto; padding: 140px 24px 70px; }
@@ -192,6 +193,14 @@
             .funding-status-link { margin-left: 47px; }
         }
         @media (prefers-reduced-motion: reduce) { .fund-btn, .copy-btn { transition: none; } .fund-btn:hover, .copy-btn:hover { transform: none; } }
+        .fund-workspace { width: 100%; max-width: 1500px; margin: 0 auto; padding: 128px 28px 48px; display: grid; grid-template-columns: 262px minmax(0,1fr); align-items: start; gap: 24px; }
+        .fund-workspace .fund-main { width: 100%; max-width: none; margin: 0; padding: 0; min-width: 0; }
+        .fund-workspace .service-shortcuts { position: sticky; }
+        @media (max-width: 700px) {
+            .fund-workspace { display: block; padding: 118px 16px 50px; }
+            .fund-workspace .fund-main { padding: 0; }
+        }
+        @media (max-width: 420px) { .fund-workspace { padding: 118px 12px 44px; } }
     </style>
 </head>
 <body>
@@ -220,6 +229,24 @@
         <a href="contact.html" class="nav-cta">Get started</a>
         <a href="login.html" class="nav-auth" aria-label="Login or register"><i class="fa-solid fa-user"></i> Login / Register</a>
     </div>
+
+    <div class="fund-workspace">
+        <button type="button" class="rail-toggle" id="fundRailToggle" aria-expanded="false" aria-controls="fundAccountShortcuts" aria-label="Account menu"><i class="fa-solid fa-bars" aria-hidden="true"></i><span class="rail-toggle-label">Account Menu</span></button>
+        <button type="button" class="rail-backdrop" id="fundRailBackdrop" hidden aria-label="Close account menu"></button>
+        <nav class="service-shortcuts" id="fundAccountShortcuts" aria-label="Customer account shortcuts">
+            <div class="rail-user"><div class="rail-avatar" id="fundRailAvatar" aria-hidden="true">M</div><h3 class="rail-name" id="fundRailName">Customer</h3><div class="rail-wallet">Wallet: <strong class="rail-badge" id="fundRailBalance">…</strong></div></div>
+            <a class="rail-item" href="portal.html"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><span>Dashboard</span></a>
+            <div class="rail-header-label">Account</div>
+            <a class="rail-item" href="portal-transactions.html"><i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Transactions</span></a>
+            <a class="rail-item" href="portal-settings.html"><i class="fa-solid fa-user-gear" aria-hidden="true"></i><span>Account Settings</span></a>
+            <div class="rail-header-label">Services</div>
+            <a class="rail-item" href="portal-services.html"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Verification Services</span></a>
+            <a class="rail-item" href="portal-modification.html"><i class="fa-solid fa-user-pen" aria-hidden="true"></i><span>Modification Menu</span></a>
+            <a class="rail-item" href="portal-cac.html"><i class="fa-solid fa-briefcase" aria-hidden="true"></i><span>C.A.C Services</span></a>
+            <a class="rail-item" href="portal-history.html"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Verification History</span></a>
+            <a class="rail-item" href="portal-exam-pins.html"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i><span>Exam PIN Orders</span></a>
+            <div class="rail-footer-links"><a class="rail-item is-active" href="fund-wallet.html" aria-current="page"><i class="fa-solid fa-building-columns" aria-hidden="true"></i><span>Fund Wallet</span></a><a class="rail-item" href="portal-services.html"><i class="fa-solid fa-id-card" aria-hidden="true"></i><span>New Verification</span></a><button type="button" class="rail-logout" id="fundRailLogout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign Out</span></button></div>
+        </nav>
 
     <main class="fund-main">
         <section class="fund-hero">
@@ -269,6 +296,7 @@
         </section>
 
     </main>
+    </div>
 
     <footer class="site-footer">
         <div class="footer-grid">
@@ -293,6 +321,20 @@
     const el = (id) => document.getElementById(id);
     const WA_NUMBER = (typeof WHATSAPP_NUMBER !== 'undefined') ? WHATSAPP_NUMBER : '2349067997551';
     const WA_FUNDING_MSG = encodeURIComponent('Hello, I would like to fund my Mai Goro wallet. Please send me the current transfer instructions for my account.');
+    const fundRailToggle = el('fundRailToggle');
+    const fundRailBackdrop = el('fundRailBackdrop');
+    function setFundRailOpen(open) {
+        document.body.classList.toggle('service-rail-open', open);
+        fundRailToggle.setAttribute('aria-expanded', String(open));
+        fundRailBackdrop.hidden = !open;
+    }
+    fundRailToggle.addEventListener('click', () => setFundRailOpen(!document.body.classList.contains('service-rail-open')));
+    fundRailBackdrop.addEventListener('click', () => setFundRailOpen(false));
+    el('fundAccountShortcuts').querySelectorAll('a').forEach(link => link.addEventListener('click', () => setFundRailOpen(false)));
+    el('fundRailLogout').addEventListener('click', async () => {
+        await sb.auth.signOut();
+        window.location.href = 'login.html';
+    });
 
     function setFundingStatus(state, title, detail, icon) {
         const status = el('fundingStatus');
@@ -459,6 +501,9 @@
         activeWalletUserId = user.id;
         refreshBalanceBtn.disabled = false;
         const meta = user.user_metadata || {};
+        const railName = meta.full_name || meta.username || (user.email || '').split('@')[0] || 'Customer';
+        el('fundRailName').textContent = railName;
+        el('fundRailAvatar').textContent = railName.trim().charAt(0).toUpperCase() || 'M';
         const [balance] = await Promise.all([loadBalance(user.id), resolveFundingDetails(user.id)]);
 
         // Activation gate: a brand-new customer must generate a virtual
@@ -474,10 +519,13 @@
         const display = document.getElementById('balanceDisplay');
         if (error) {
             display.innerHTML = '—<small> NGN</small>';
+            el('fundRailBalance').textContent = 'Unavailable';
             return 0;
         }
-        display.innerHTML = naira(Number(data?.balance ?? 0)) + '<small> NGN</small>';
-        return Number(data?.balance ?? 0);
+        const balance = Number(data?.balance ?? 0);
+        display.innerHTML = naira(balance) + '<small> NGN</small>';
+        el('fundRailBalance').textContent = naira(balance);
+        return balance;
     }
 
 </script>
