@@ -225,7 +225,7 @@
         <section class="fund-hero">
             <div class="eyebrow">Wallet</div>
             <h1>Fund Your <span>Wallet</span></h1>
-            <p>Manage your wallet funding in one place. Use the transfer account assigned to your profile and track your balance before submitting a payment reference.</p>
+            <p>Transfer to the dedicated bank account assigned to your profile. Your wallet is credited after the payment provider confirms the transfer.</p>
             <div class="trust">
                 <span><i class="fa-solid fa-shield-halved"></i> Secure account details</span>
                 <span><i class="fa-solid fa-circle-check"></i> Clear payment confirmation</span>
@@ -268,49 +268,6 @@
             </form>
         </section>
 
-        <form id="fundForm" style="display:none">
-            <section class="fund-card">
-                <h2>Add Funds</h2>
-                <p class="hint">Temporary manual funding requests require a real transfer to the bank details shown below and an administrator review. Submitting a reference does not itself confirm payment or credit your balance.</p>
-                <div class="funding-timing" id="fundingTiming" role="note"><i class="fa-solid fa-circle-info"></i><span>Credit timing depends on the funding method. Your wallet balance updates only after the transfer is confirmed.</span></div>
-
-                <div class="field">
-                    <label for="fundAmount">Amount to Fund (₦)</label>
-                    <input type="number" id="fundAmount" required min="1000" step="100" placeholder="e.g. 5000">
-                    <div class="hint">Minimum deposit: ₦1,000</div>
-                </div>
-
-                <div class="field-row">
-                    <div class="field">
-                        <label for="fundName">Account Name</label>
-                        <input type="text" id="fundName" required readonly placeholder="Your name">
-                    </div>
-                    <div class="field">
-                        <label for="fundPhone">Phone Number</label>
-                        <input type="tel" id="fundPhone" required readonly placeholder="Your phone">
-                    </div>
-                </div>
-
-                <div class="field">
-                    <label for="transferRef">Bank Transfer Reference *</label>
-                    <input type="text" id="transferRef" required maxlength="50" placeholder="e.g. 1000049283921 / TRF-8392X">
-                    <div class="hint">Copy the 10-to-30 digit Transaction Ref / Session ID from your mobile banking receipt.</div>
-                </div>
-
-                <button type="submit" class="fund-btn" id="fundBtn"><i class="fa-solid fa-wallet"></i> Submit Payment Reference</button>
-                <div class="notice error" id="fundNotice" role="alert" aria-live="polite"></div>
-            </section>
-        </form>
-
-        <section class="fund-card">
-            <h2>How It Works</h2>
-            <div class="steps">
-                <div class="step"><div class="num">1</div><p>Transfer only to the real account details shown above</p></div>
-                <div class="step"><div class="num">2</div><p>Submit your bank reference for manual review</p></div>
-                <div class="step"><div class="num">3</div><p>Balance changes only after payment confirmation</p></div>
-            </div>
-        </section>
-
     </main>
 
     <footer class="site-footer">
@@ -330,13 +287,9 @@
 <script src="js/shop-config.js"></script>
 <script src="js/account-gate.js?v=20261028-paystack-reason"></script>
 <script>
-    /* ── Transfer details ──
-       Three possible sources, in order of preference:
-       1. A dedicated virtual account assigned to this customer by the payment
-          provider (payment_accounts) — written server-side only.
-       2. The shared account configured in js/shop-config.js.
-       3. Nothing real available — say so plainly and offer support.
-       Placeholder values are never shown as if they were real. */
+    /* ── Provider-assigned transfer account ──
+       Only show an account assigned to this customer. Without one, keep
+       transfer details hidden and direct the customer to support. */
     const el = (id) => document.getElementById(id);
     const WA_NUMBER = (typeof WHATSAPP_NUMBER !== 'undefined') ? WHATSAPP_NUMBER : '2349067997551';
     const WA_FUNDING_MSG = encodeURIComponent('Hello, I would like to fund my Mai Goro wallet. Please send me the current transfer instructions for my account.');
@@ -352,7 +305,6 @@
 
     function showNoAccountConfigured(reason) {
         el('bankBox').style.display = 'none';
-        el('fundForm').style.display = 'none';
         el('copyAcct').style.display = 'none';
         const canCreateAccount = (typeof PAYSTACK_ACCOUNT_SETUP_ENABLED !== 'undefined' && PAYSTACK_ACCOUNT_SETUP_ENABLED);
         el('fundingSetupCard').style.display = canCreateAccount ? 'block' : 'none';
@@ -373,21 +325,14 @@
         el('bankHolder').textContent = details.accountName || '—';
         el('bankBox').style.display = 'block';
         el('copyAcct').style.display = '';
-        el('fundForm').style.display = 'block';
-        setFundingStatus('ready', details.dedicated ? 'Dedicated account ready' : 'Funding account available', details.dedicated ? 'Transfer to this account; your wallet updates after the provider confirms payment.' : 'A transfer reference and administrator review are required before your wallet is credited.', details.dedicated ? 'fa-circle-check' : 'fa-building-columns');
-        el('fundingTiming').innerHTML = details.dedicated
-            ? '<i class="fa-solid fa-bolt"></i><span><strong>Credit timing:</strong> Your wallet is credited automatically after the provider confirms the transfer. Confirmation time depends on your bank and the provider.</span>'
-            : '<i class="fa-solid fa-user-shield"></i><span><strong>Credit timing:</strong> This account uses manual review. Your wallet is updated after an administrator verifies the transfer; no fixed review time is shown here.</span>';
+        setFundingStatus('ready', 'Dedicated account ready', '', 'fa-circle-check');
         const note = el('setupNote');
-        note.className = 'notice info';
-        note.style.display = 'block';
-        note.innerHTML = details.dedicated
-            ? '<strong>Your dedicated account is ready.</strong> Send the amount to this account and quote your name. Your wallet is credited automatically once the transfer is confirmed.'
-            : '<strong>Shared funding account.</strong> Send the amount to this account and quote your name, then submit the transfer reference below so we can credit your wallet.';
+        note.style.display = 'none';
+        note.textContent = '';
     }
 
     async function resolveFundingDetails(userId) {
-        // 1. Dedicated provider account for this customer (real rows only).
+        // Dedicated provider account for this customer (real rows only).
         try {
             const { data, error } = await sb.from('payment_accounts')
                 .select('provider, bank_name, account_number, account_name, status')
@@ -405,21 +350,7 @@
             }
         } catch (err) { /* table may not exist yet — fall through */ }
 
-        // 2. Shared account from shop-config.js, only if it is really configured.
-        const configured = BANK_DETAILS && BANK_DETAILS.accountNumber &&
-            !/YOUR|^0+$/.test(BANK_DETAILS.accountNumber) &&
-            !/YOUR/i.test(BANK_DETAILS.bank || '');
-        if (configured) {
-            showAccount({
-                bank: BANK_DETAILS.bank,
-                accountNumber: BANK_DETAILS.accountNumber,
-                accountName: BANK_DETAILS.accountName,
-                dedicated: false
-            });
-            return;
-        }
-
-        // 3. Nothing real available — be explicit instead of inventing details.
+        // Without a provider-assigned account, keep bank details hidden.
         showNoAccountConfigured();
     }
 
@@ -528,8 +459,6 @@
         activeWalletUserId = user.id;
         refreshBalanceBtn.disabled = false;
         const meta = user.user_metadata || {};
-        document.getElementById('fundName').value = meta.full_name || '';
-        document.getElementById('fundPhone').value = meta.phone || '';
         const [balance] = await Promise.all([loadBalance(user.id), resolveFundingDetails(user.id)]);
 
         // Activation gate: a brand-new customer must generate a virtual
@@ -551,59 +480,6 @@
         return Number(data?.balance ?? 0);
     }
 
-    /* ── Submit funding ── */
-    document.getElementById('fundForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const notice = document.getElementById('fundNotice');
-        notice.style.display = 'none';
-
-        const { data: ses } = await sb.auth.getSession();
-        if (!ses?.session) { window.location.replace('login.html?next=fund-wallet.html'); return; }
-
-        const amount = parseFloat(document.getElementById('fundAmount').value);
-        const ref = document.getElementById('transferRef').value.trim();
-
-        if (!amount || amount < 1000) { showNotice('Minimum deposit is ₦1,000.', 'error'); return; }
-        if (ref.length < 3) { showNotice('Enter the transfer reference from your bank app.', 'error'); return; }
-
-        const btn = document.getElementById('fundBtn');
-        btn.disabled = true;
-        btn.classList.add('is-loading');
-        btn.textContent = 'Submitting…';
-
-        const { error } = await sb.from('wallet_transactions').insert({
-            user_id: ses.session.user.id,
-            type: 'funding',
-            amount: amount,
-            balance_before: 0, // will be set by trigger/function
-            balance_after: 0,
-            reference: ref,
-            status: 'pending',
-            description: 'Wallet funding via bank transfer'
-        });
-
-        btn.disabled = false;
-        btn.classList.remove('is-loading');
-        btn.textContent = 'Submit Payment Reference';
-
-        if (error) {
-            showNotice('Could not submit funding request: ' + (error.message || 'try again'), 'error');
-            return;
-        }
-
-        notice.style.display = 'block';
-        notice.className = 'notice ok';
-        notice.textContent = 'Payment reference submitted for manual review. Your balance has not changed; it will be updated only after the transfer is confirmed.';
-        document.getElementById('fundForm').reset();
-        setTimeout(() => { notice.style.display = 'none'; }, 8000);
-    });
-
-    function showNotice(text, type) {
-        const box = document.getElementById('fundNotice');
-        box.textContent = text;
-        box.className = 'notice ' + type;
-        box.style.display = 'block';
-    }
 </script>
 </body>
 </html>
