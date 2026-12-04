@@ -112,6 +112,7 @@
     <a class="tab" href="verify-requests.html" style="text-decoration:none">🔍 Verifications</a>
     <a class="tab" href="wallet-fundings.html" style="text-decoration:none">💰 Wallet Fundings</a>
     <a class="tab" href="slip-preview.html" style="text-decoration:none">🧾 Slip Preview</a>
+    <a class="tab" href="files.html" style="text-decoration:none">📁 File Storage</a>
   </div>
 
   <!-- ══════════ SLIDES PANEL ══════════ -->
@@ -279,6 +280,7 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 /* ═══ Tabs ═══ */
 document.querySelectorAll('.tab').forEach(tab => {
   tab.addEventListener('click', () => {
+    if (!tab.dataset.tab) return; // link tabs (e.g. File Storage) navigate to their own page
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');

@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Important Files | Mai Goro Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --navy:#152a63; --blue:#2563eb; --blue-dark:#1d4ed8;
+      --bg:#f2f5fb; --card:#ffffff; --text:#1f2937; --muted:#6b7280;
+      --border:#e3e8f2; --green:#16a34a; --green-dark:#15803d;
+      --danger:#dc2626; --danger-dark:#b91c1c;
+    }
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text)}
+
+    header{background:var(--navy);color:#fff;padding:14px 24px;
+           display:flex;align-items:center;justify-content:space-between;
+           flex-wrap:wrap;gap:10px}
+    .brand{font-size:20px;font-weight:700;letter-spacing:1px}
+    .brand span{color:#7ea4ff}
+    .brand small{display:block;font-size:10px;font-weight:400;
+                 letter-spacing:3px;text-transform:uppercase;color:#aebadd}
+    .header-right{display:flex;align-items:center;gap:14px}
+    .back-link{color:#c7d4f5;font-size:13px;text-decoration:none;padding:8px 16px;
+               border:1px solid rgba(255,255,255,.3);border-radius:8px;
+               font-weight:500;transition:background .2s}
+    .back-link:hover{background:rgba(255,255,255,.15)}
+    #adminEmail{font-size:13px;color:#c7d4f5}
+    #logoutBtn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.3);
+               padding:8px 16px;border-radius:8px;font-size:13px;font-weight:500;
+               font-family:inherit;cursor:pointer;transition:background .2s}
+    #logoutBtn:hover{background:rgba(255,255,255,.25)}
+
+    main{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
+    .head-row{display:flex;justify-content:space-between;align-items:center;
+              gap:12px;flex-wrap:wrap;margin-bottom:20px}
+    .head-row h1{font-size:20px;color:var(--navy)}
+    .head-row .sub{font-size:13px;color:var(--muted);margin-top:4px;
+                   max-width:660px;line-height:1.6}
+
+    .card{background:#fff;border:1px solid var(--border);border-radius:14px;
+          padding:22px;margin-bottom:18px;box-shadow:0 2px 8px rgba(21,42,99,.05)}
+    .card h2{font-size:16px;color:var(--navy);margin-bottom:4px}
+    .hint{font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.6}
+
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .form-grid .full{grid-column:1/-1}
+    label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
+    input,select,textarea{width:100%;padding:11px 13px;border:1px solid var(--border);
+         border-radius:9px;font:14px 'Poppins',sans-serif;background:#fff;
+         transition:border .2s,box-shadow .2s}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);
+         box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+    textarea{resize:vertical;min-height:80px}
+    .file-note{font-size:12px;color:var(--muted);margin-top:5px;word-break:break-word}
+
+    .btn{border:none;border-radius:9px;padding:11px 18px;font-size:13px;font-weight:600;
+         font-family:inherit;cursor:pointer;transition:all .2s}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .btn-green{background:var(--green);color:#fff}
+    .btn-green:hover:not(:disabled){background:var(--green-dark)}
+    .btn-ghost{background:#fff;color:var(--muted);border:1px solid var(--border)}
+    .btn-ghost:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+    .btn-danger{background:#fef2f2;color:var(--danger);border:1px solid #fecaca;
+                padding:7px 13px;font-size:12.5px}
+    .btn-danger:hover:not(:disabled){background:var(--danger);color:#fff;border-color:var(--danger)}
+
+    .msg{display:none;border-radius:9px;padding:10px 14px;font-size:13px;margin-top:14px}
+    .msg.ok{display:block;background:#f0fdf4;color:var(--green-dark);border:1px solid #bbf7d0}
+    .msg.bad{display:block;background:#fef2f2;color:var(--danger);border:1px solid #fecaca}
+
+    .list-head{display:flex;justify-content:space-between;align-items:flex-start;
+               gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .list-tools{display:flex;gap:8px;flex-wrap:wrap}
+    .list-tools input{min-width:220px}
+    .list-tools select{min-width:160px}
+
+    .file-row{display:flex;align-items:flex-start;gap:14px;padding:14px;
+              border:1px solid var(--border);border-radius:11px;margin-bottom:10px;background:#fff}
+    .file-icon{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;
+               font-size:20px;background:#eff6ff;flex-shrink:0}
+    .file-body{flex:1;min-width:0}
+    .file-body b{display:block;font-size:14px;color:var(--navy);word-break:break-word}
+    .file-meta{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.6;word-break:break-word}
+    .file-notes{font-size:12.5px;color:#374151;background:#f8fafc;border:1px solid var(--border);
+                border-radius:8px;padding:8px 11px;margin-top:8px;white-space:pre-wrap}
+    .file-actions{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+    .badge{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.3px;
+           text-transform:uppercase;padding:3px 9px;border-radius:999px;
+           background:#eff6ff;color:var(--blue-dark);margin-left:6px}
+    .empty{font-size:13px;color:var(--muted);padding:16px;background:#f8fafc;
+           border-radius:9px;border:1px dashed var(--border)}
+    .spinner{display:inline-block;width:15px;height:15px;border:2px solid #fff;
+             border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;
+             vertical-align:-3px;margin-right:6px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    @media(max-width:680px){
+      main{padding:20px 14px 50px}
+      .form-grid{grid-template-columns:1fr}
+      .file-row{flex-wrap:wrap}
+      .file-actions{flex-direction:row;width:100%}
+      .list-tools{width:100%}
+      .list-tools input,.list-tools select{flex:1;min-width:0}
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">MAI<span>GORO</span><small>e-Digital Solution · Admin</small></div>
+  <div class="header-right">
+    <a class="back-link" href="index.html">← Dashboard</a>
+    <span id="adminEmail"></span>
+    <button id="logoutBtn">Sign Out</button>
+  </div>
+</header>
+
+<main>
+  <div class="head-row">
+    <div>
+      <h1>📁 Important Files</h1>
+      <p class="sub">Keep business documents, certificates, contracts and other important files in one secure place. Only administrators can open this page.</p>
+    </div>
+    <button class="btn btn-ghost" id="refreshBtn" type="button">🔄 Refresh</button>
+  </div>
+
+  <section class="card">
+    <h2>Upload a file</h2>
+    <p class="hint">Give the file a clear title. Any file type is allowed — PDF, Word, Excel, images, ZIP — up to 50MB.</p>
+    <div class="form-grid">
+      <div>
+        <label for="fileTitle">Title *</label>
+        <input id="fileTitle" type="text" placeholder="e.g. CAC Certificate 2026" autocomplete="off">
+      </div>
+      <div>
+        <label for="fileCategory">Category</label>
+        <select id="fileCategory">
+          <option value="general">General</option>
+          <option value="business">Business documents</option>
+          <option value="customer">Customer files</option>
+          <option value="finance">Finance &amp; receipts</option>
+          <option value="certificate">Certificates</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="full">
+        <label for="fileInput">File *</label>
+        <input id="fileInput" type="file">
+        <p class="file-note" id="filePicked">No file chosen.</p>
+      </div>
+      <div class="full">
+        <label for="fileNotes">Notes (optional)</label>
+        <textarea id="fileNotes" placeholder="Any details the team should know…"></textarea>
+      </div>
+      <div class="full">
+        <button class="btn btn-green" id="uploadBtn" type="button">Upload file</button>
+        <div class="msg" id="uploadMsg" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="list-head">
+      <div>
+        <h2>Stored files</h2>
+        <p class="hint" id="fileCount" style="margin-bottom:0">Loading…</p>
+      </div>
+      <div class="list-tools">
+        <input id="searchInput" type="search" placeholder="Search title or file name…" autocomplete="off">
+        <select id="filterCategory">
+          <option value="">All categories</option>
+          <option value="general">General</option>
+          <option value="business">Business documents</option>
+          <option value="customer">Customer files</option>
+          <option value="finance">Finance &amp; receipts</option>
+          <option value="certificate">Certificates</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+    </div>
+    <div id="filesList"><p class="empty">Loading files…</p></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script>
+  const BUCKET = 'admin-files';
+  const MAX_BYTES = 50 * 1024 * 1024;
+  const CATEGORY_LABELS = {
+    general: 'General',
+    business: 'Business documents',
+    customer: 'Customer files',
+    finance: 'Finance & receipts',
+    certificate: 'Certificates',
+    other: 'Other'
+  };
+  const CATEGORY_ICONS = {
+    general: '📄',
+    business: '🏢',
+    customer: '👤',
+    finance: '💰',
+    certificate: '🏅',
+    other: '📎'
+  };
+
+  let allFiles = [];
+  let currentUser = null;
+
+  const el = id => document.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function formatSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
+  function formatDate(value) {
+    return value
+      ? new Date(value).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })
+      : '—';
+  }
+
+  function showMsg(text, ok) {
+    const box = el('uploadMsg');
+    box.textContent = text;
+    box.className = 'msg ' + (ok ? 'ok' : 'bad');
+    clearTimeout(showMsg.timer);
+    showMsg.timer = setTimeout(() => { box.className = 'msg'; }, 6000);
+  }
+
+  function setUploading(loading) {
+    const btn = el('uploadBtn');
+    btn.disabled = loading;
+    btn.innerHTML = loading ? '<span class="spinner"></span>Uploading…' : 'Upload file';
+  }
+
+  function safeFileName(name) {
+    const raw = String(name || 'file');
+    const dot = raw.lastIndexOf('.');
+    const base = (dot > 0 ? raw.slice(0, dot) : raw)
+      .normalize('NFKD')
+      .replace(/[^\w-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 80) || 'file';
+    const ext = dot > 0 ? raw.slice(dot).replace(/[^\w.]+/g, '').slice(0, 12) : '';
+    return base + ext;
+  }
+
+  async function requireAdmin() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { location.href = 'login.html'; return false; }
+    const { data: isAdmin, error } = await sb.rpc('is_admin');
+    if (error || isAdmin !== true) {
+      el('filesList').innerHTML = '<p class="empty" style="color:var(--danger)">This page is restricted to administrator accounts.</p>';
+      el('uploadBtn').disabled = true;
+      return false;
+    }
+    currentUser = session.user;
+    el('adminEmail').textContent = session.user.email || '';
+    return true;
+  }
+
+  function renderFiles() {
+    const list = el('filesList');
+    const query = el('searchInput').value.trim().toLowerCase();
+    const category = el('filterCategory').value;
+    const filtered = allFiles.filter(row => {
+      const matchesCategory = !category || row.category === category;
+      const haystack = (row.title + ' ' + row.file_name + ' ' + (row.notes || '')).toLowerCase();
+      return matchesCategory && (!query || haystack.includes(query));
+    });
+
+    el('fileCount').textContent = allFiles.length
+      ? `${filtered.length} of ${allFiles.length} file${allFiles.length === 1 ? '' : 's'} shown`
+      : 'No files stored yet.';
+
+    if (!filtered.length) {
+      list.innerHTML = `<p class="empty">${allFiles.length ? 'No files match your search.' : 'No files yet — upload your first important file above.'}</p>`;
+      return;
+    }
+
+    list.innerHTML = filtered.map(row => {
+      const icon = CATEGORY_ICONS[row.category] || '📄';
+      const label = CATEGORY_LABELS[row.category] || row.category || 'General';
+      return `<div class="file-row">
+        <div class="file-icon">${icon}</div>
+        <div class="file-body">
+          <b>${esc(row.title)}<span class="badge">${esc(label)}</span></b>
+          <div class="file-meta">
+            ${esc(row.file_name)} · ${formatSize(row.size_bytes)}<br>
+            Uploaded ${formatDate(row.created_at)}${row.uploaded_by_email ? ' by ' + esc(row.uploaded_by_email) : ''}
+          </div>
+          ${row.notes ? `<div class="file-notes">${esc(row.notes)}</div>` : ''}
+        </div>
+        <div class="file-actions">
+          <button class="btn btn-ghost" type="button" data-download="${row.id}">⬇ Download</button>
+          <button class="btn btn-danger" type="button" data-delete="${row.id}">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    list.querySelectorAll('[data-download]').forEach(btn => {
+      btn.addEventListener('click', () => downloadFile(btn.dataset.download, btn));
+    });
+    list.querySelectorAll('[data-delete]').forEach(btn => {
+      btn.addEventListener('click', () => deleteFile(btn.dataset.delete, btn));
+    });
+  }
+
+  async function loadFiles() {
+    el('filesList').innerHTML = '<p class="empty">Loading files…</p>';
+    const { data, error } = await sb.from('admin_files')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      const message = error.message || '';
+      if (error.code === 'PGRST205' || /could not find the table|does not exist/i.test(message)) {
+        el('fileCount').textContent = 'Storage table not set up.';
+        el('filesList').innerHTML = '<p class="empty" style="color:var(--danger)">The file storage table is not created yet. Run <b>sql/phase17-admin-files.sql</b> in the Supabase SQL editor, then refresh this page.</p>';
+        return;
+      }
+      el('fileCount').textContent = 'Could not load files.';
+      el('filesList').innerHTML = `<p class="empty" style="color:var(--danger)">Could not load files: ${esc(message)}</p>`;
+      return;
+    }
+
+    allFiles = data || [];
+    renderFiles();
+  }
+
+  async function downloadFile(id, btn) {
+    const row = allFiles.find(file => file.id === id);
+    if (!row) return;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = 'Opening…';
+    try {
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(row.storage_path, 3600);
+      if (error) throw error;
+      const link = document.createElement('a');
+      link.href = data.signedUrl;
+      link.download = row.file_name;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      alert('Could not open that file: ' + (err.message || err));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
+  async function deleteFile(id, btn) {
+    const row = allFiles.find(file => file.id === id);
+    if (!row) return;
+    if (!confirm(`Delete “${row.title}”? The file will be removed permanently.`)) return;
+    btn.disabled = true;
+    btn.textContent = 'Deleting…';
+    try {
+      const { error: storageError } = await sb.storage.from(BUCKET).remove([row.storage_path]);
+      if (storageError && !/not found/i.test(storageError.message || '')) throw storageError;
+      const { error: dbError } = await sb.from('admin_files').delete().eq('id', row.id);
+      if (dbError) throw dbError;
+      allFiles = allFiles.filter(file => file.id !== row.id);
+      renderFiles();
+    } catch (err) {
+      alert('Could not delete that file: ' + (err.message || err));
+      btn.disabled = false;
+      btn.textContent = 'Delete';
+    }
+  }
+
+  el('fileInput').addEventListener('change', () => {
+    const file = el('fileInput').files[0];
+    el('filePicked').textContent = file
+      ? `${file.name} · ${formatSize(file.size)}`
+      : 'No file chosen.';
+  });
+
+  el('uploadBtn').addEventListener('click', async () => {
+    const title = el('fileTitle').value.trim();
+    const category = el('fileCategory').value || 'general';
+    const notes = el('fileNotes').value.trim();
+    const file = el('fileInput').files[0];
+
+    if (!title) { showMsg('Enter a title for the file.', false); el('fileTitle').focus(); return; }
+    if (!file) { showMsg('Choose a file to upload.', false); el('fileInput').focus(); return; }
+    if (file.size > MAX_BYTES) { showMsg('That file is larger than 50MB. Choose a smaller file.', false); return; }
+
+    setUploading(true);
+    let uploadedPath = '';
+    try {
+      const safeName = safeFileName(file.name);
+      uploadedPath = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName;
+      const { error: uploadError } = await sb.storage.from(BUCKET).upload(uploadedPath, file, {
+        contentType: file.type || 'application/octet-stream',
+        upsert: false
+      });
+      if (uploadError) {
+        if (/bucket/i.test(uploadError.message || '')) {
+          throw new Error('The admin-files storage bucket is not created yet. Run sql/phase17-admin-files.sql in Supabase, then try again.');
+        }
+        throw uploadError;
+      }
+
+      const { error: dbError } = await sb.from('admin_files').insert({
+        title,
+        storage_path: uploadedPath,
+        file_name: file.name,
+        mime_type: file.type || null,
+        size_bytes: file.size,
+        category,
+        notes: notes || null,
+        uploaded_by: currentUser ? currentUser.id : null,
+        uploaded_by_email: currentUser ? currentUser.email : null
+      });
+      if (dbError) throw dbError;
+
+      showMsg('✅ File uploaded and saved.', true);
+      el('fileTitle').value = '';
+      el('fileNotes').value = '';
+      el('fileInput').value = '';
+      el('filePicked').textContent = 'No file chosen.';
+      await loadFiles();
+    } catch (err) {
+      if (uploadedPath) {
+        try { await sb.storage.from(BUCKET).remove([uploadedPath]); } catch (_) {}
+      }
+      const message = err.message || String(err);
+      showMsg(/could not find the table|does not exist/i.test(message)
+        ? 'The file storage table is not created yet. Run sql/phase17-admin-files.sql in Supabase.'
+        : message, false);
+    } finally {
+      setUploading(false);
+    }
+  });
+
+  el('searchInput').addEventListener('input', renderFiles);
+  el('filterCategory').addEventListener('change', renderFiles);
+  el('refreshBtn').addEventListener('click', loadFiles);
+  el('logoutBtn').addEventListener('click', async () => {
+    await sb.auth.signOut();
+    location.href = 'login.html';
+  });
+
+  (async () => {
+    if (await requireAdmin()) await loadFiles();
+  })();
+</script>
+</body>
+</html>
