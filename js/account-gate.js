@@ -55,6 +55,7 @@ window.MGAccountGate = (function () {
         const waNumber = (typeof WHATSAPP_NUMBER !== 'undefined' && WHATSAPP_NUMBER) ? WHATSAPP_NUMBER : '2349067997551';
         const waLink = 'https://wa.me/' + waNumber + '?text=' + encodeURIComponent('Hello Mai Goro, I just opened my portal account and I would like to use a service. Please assist me.');
         const nameValue = esc(meta.full_name || meta.username || '');
+        const phoneValue = esc(meta.phone || meta.phone_number || '');
 
         const gate = document.createElement('div');
         gate.className = 'account-gate';
@@ -77,6 +78,10 @@ window.MGAccountGate = (function () {
                     <div class="gate-field">
                         <label for="gateName">Account name</label>
                         <input id="gateName" type="text" autocomplete="name" placeholder="Name your bank has on your account" value="${nameValue}">
+                    </div>
+                    <div class="gate-field">
+                        <label for="gatePhone">Phone number</label>
+                        <input id="gatePhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="e.g. 08144372466" value="${phoneValue}">
                     </div>
                     <label class="gate-consent" for="gateConsent">
                         <input id="gateConsent" type="checkbox">
@@ -181,10 +186,12 @@ window.MGAccountGate = (function () {
         form.addEventListener('submit', async e => {
             e.preventDefault();
             const name = gate.querySelector('#gateName').value.trim();
+            const phone = gate.querySelector('#gatePhone').value.trim().replace(/[\s-]/g, '');
             const consent = gate.querySelector('#gateConsent').checked;
             const btn = gate.querySelector('#gateSubmit');
 
             if (name.length < 3) { say('Enter the name your bank has on your account.'); gate.querySelector('#gateName').focus(); return; }
+            if (!/^(\+?234|0)[789][01]\d{8}$/.test(phone)) { say('Enter a valid Nigerian phone number.'); gate.querySelector('#gatePhone').focus(); return; }
             if (!consent) { say('Tick the box so we can create your virtual account.'); return; }
 
             say('');
@@ -195,7 +202,7 @@ window.MGAccountGate = (function () {
             //    if the provider call fails halfway through.
             let saved = true;
             try {
-                const profile = { ...meta, full_name: name, virtual_account_status: 'pending' };
+                const profile = { ...meta, full_name: name, phone, virtual_account_status: 'pending' };
                 const r = await sb.auth.updateUser({ data: profile });
                 if (r.error) saved = false; else Object.assign(meta, profile);
             } catch (_) { saved = false; }
@@ -204,7 +211,7 @@ window.MGAccountGate = (function () {
             let account = null;
             let providerError = '';
             try {
-                const { data, error } = await sb.functions.invoke('create-reserved-account', { body: {} });
+                const { data, error } = await sb.functions.invoke('create-reserved-account', { body: { phone } });
                 if (!error && data && data.account) account = data.account;
                 else {
                     // Show the server's real reason, wherever supabase-js hid it:

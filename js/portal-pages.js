@@ -13,6 +13,50 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const money = n => '₦' + Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 });
     const date = value => value ? new Date(value).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    const AVATAR_BUCKET = 'avatars';
+    const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
+    const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    const safeAvatarUrl = url => /^https?:\/\//i.test(String(url || '')) ? String(url) : '';
+    const avatarInitial = name => String(name || 'M').trim().charAt(0).toUpperCase() || 'M';
+    const renderAvatar = (el, url, name) => {
+        if (!el) return;
+        const safe = safeAvatarUrl(url);
+        if (safe) {
+            el.innerHTML = `<img src="${esc(safe)}" alt="" loading="lazy">`;
+            el.classList.add('has-photo');
+        } else {
+            el.textContent = avatarInitial(name);
+            el.classList.remove('has-photo');
+        }
+    };
+    /* Shrink the chosen photo to at most 512px and re-encode as JPEG so a
+       phone-camera picture stays small and uploads quickly. */
+    const compressAvatar = file => new Promise((resolve, reject) => {
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            const max = 512;
+            let width = img.naturalWidth || img.width;
+            let height = img.naturalHeight || img.height;
+            if (!width || !height) { reject(new Error('Could not read that image.')); return; }
+            if (width > max || height > max) {
+                const scale = Math.min(max / width, max / height);
+                width = Math.max(1, Math.round(width * scale));
+                height = Math.max(1, Math.round(height * scale));
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width; canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { reject(new Error('Could not process that image.')); return; }
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not process that image.')), 'image/jpeg', 0.86);
+        };
+        img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('Could not read that image.')); };
+        img.src = objectUrl;
+    });
     const content = document.getElementById('portalContent');
     const sidebar = document.getElementById('portalSidebarMount');
 
@@ -20,18 +64,18 @@
         <button type="button" class="rail-toggle" id="portalRailToggle" aria-expanded="false" aria-controls="portalShortcuts" aria-label="Account menu"><i class="fa-solid fa-bars"></i><span class="rail-toggle-label">Account Menu</span></button>
         <button type="button" class="rail-backdrop" id="railBackdrop" hidden aria-label="Close account menu"></button>
         <nav class="service-shortcuts" id="portalShortcuts" aria-label="Account shortcuts">
-            <div class="rail-user"><div class="rail-avatar" id="railAvatar" style="display:grid;place-items:center;font-size:27px;font-weight:700;color:#fff;background:var(--brand)">M</div><h3 class="rail-name" id="railUserName">Customer</h3><div class="rail-wallet">Wallet: <strong class="rail-badge" id="railWalletBalance">…</strong></div></div>
+            <div class="rail-user"><a class="rail-avatar-link" href="portal-settings.html" aria-label="Change profile photo" title="Change profile photo"><div class="rail-avatar" id="railAvatar" style="display:grid;place-items:center;font-size:27px;font-weight:700;color:#fff;background:var(--brand)">M</div><span class="rail-avatar-cam" aria-hidden="true"><i class="fa-solid fa-camera"></i></span></a><h3 class="rail-name" id="railUserName">Customer</h3><div class="rail-wallet">Wallet: <strong class="rail-badge" id="railWalletBalance">…</strong></div></div>
             ${menu.map(([key,label,icon,url],i) => `${i===1?'<div class="rail-header-label">Account</div>':''}${i===3?'<div class="rail-header-label">Services</div>':''}<a class="rail-item ${page===key?'is-active':''}" href="${url}" ${page===key?'aria-current="page"':''}><i class="fa-solid ${icon}" aria-hidden="true"></i><span>${label}</span></a>`).join('')}
             <div class="rail-footer-links"><a class="rail-item" href="fund-wallet.html"><i class="fa-solid fa-building-columns"></i><span>Fund Wallet</span></a><a class="rail-item" href="portal-services.html"><i class="fa-solid fa-id-card"></i><span>New Verification</span></a><button type="button" class="rail-logout" id="railLogout"><i class="fa-solid fa-right-from-bracket"></i><span>Sign Out</span></button></div>
         </nav>`;
 
     const descriptions = {
-        dashboard: `<section class="dashboard-header"><div class="user-greeting"><div class="user-avatar" id="portalInitial">M</div><div class="user-meta"><h1>Welcome, <span id="portalName">Customer</span></h1><p><span id="portalEmail">—</span><span id="portalPhone">—</span></p></div></div></section>
+        dashboard: `<section class="dashboard-header"><div class="user-greeting"><a class="user-avatar-wrap" href="portal-settings.html" aria-label="Change profile photo" title="Change profile photo"><div class="user-avatar" id="portalInitial">M</div><span class="user-avatar-cam" aria-hidden="true"><i class="fa-solid fa-camera"></i></span></a><div class="user-meta"><h1>Welcome, <span id="portalName">Customer</span></h1><p><span id="portalEmail">—</span><span id="portalPhone">—</span></p></div></div></section>
             <h2 class="portal-section-title">Wallet balance</h2><section class="dash-cards-row"><article class="dash-card"><div class="dash-card-title">Available balance</div><div class="dash-card-val" id="walletBalance">—</div><div class="dash-card-sub" id="walletSub">Loading your wallet…</div><div class="dash-card-actions"><a class="v-btn v-btn-copy" href="fund-wallet.html">Fund Wallet</a></div></article></section><h2 class="portal-section-title">Quick services</h2><section class="dash-cards-row quick-services"><a class="dash-card quick-service-card" href="portal-services.html"><div class="dash-card-title"><i class="fa-solid fa-shield-halved"></i> Verification Services</div><div class="dash-card-sub">Browse verification services and current prices.</div><span class="v-btn v-btn-copy">Open services <i class="fa-solid fa-arrow-right"></i></span></a><a class="dash-card quick-service-card" href="portal-exam-pins.html"><div class="dash-card-title"><i class="fa-solid fa-graduation-cap"></i> Exam PINs</div><div class="dash-card-sub">Browse and request available exam PINs.</div><span class="v-btn v-btn-copy">Browse PINs <i class="fa-solid fa-arrow-right"></i></span></a><a class="dash-card quick-service-card" href="portal-history.html"><div class="dash-card-title"><i class="fa-solid fa-list-check"></i> Verification History</div><div class="dash-card-sub">Review your submitted verification requests.</div><span class="v-btn v-btn-copy">View history <i class="fa-solid fa-arrow-right"></i></span></a></section>
             `,
         wallet: `<section class="dash-cards-row"><article class="dash-card"><div class="dash-card-title">Available balance</div><div class="dash-card-val" id="walletBalance">—</div><div class="dash-card-sub" id="walletSub">Loading your wallet…</div><div class="dash-card-actions"><a href="fund-wallet.html" class="v-btn v-btn-copy">Fund wallet</a><a href="portal-transactions.html" class="v-btn v-btn-copy">Transaction history</a></div></article><article class="dash-card"><div class="dash-card-title">Dedicated Funding Account</div><div id="fundingAccount"><div class="dash-card-val dash-card-val-sm" id="fundingAccountState">Checking…</div><div class="dash-card-sub" id="fundingAccountSub">Loading your assigned account details.</div></div><div class="dash-card-actions"><a href="fund-wallet.html" class="v-btn v-btn-copy">Funding options</a></div></article></section>`,
         transactions: `<section class="tx-panel"><div class="table-scroll"><table class="ledger-table"><thead><tr><th>Reference</th><th>Description</th><th>Amount</th><th>Balance</th><th>Status</th><th>Date</th></tr></thead><tbody id="txTableBody"><tr><td colspan="6">Loading your transactions…</td></tr></tbody></table></div></section>`,
-        settings: `<section class="profile-grid"><article class="profile-card"><h3>Profile details</h3><p class="pc-sub">Update the contact details used for your account.</p><div class="profile-field"><label for="profName">Full name</label><input id="profName" type="text"></div><div class="profile-field"><label for="profEmail">Email address</label><input id="profEmail" type="email" readonly></div><div class="profile-field"><label for="profPhone">Phone number</label><input id="profPhone" type="tel"></div><div class="profile-field"><label for="profAddress">Address</label><input id="profAddress" type="text"></div><button class="profile-submit" id="profileSave" type="button">Save changes</button><div id="profileNotice" class="profile-notice" role="status"></div></article><article class="profile-card"><h3>Change password</h3><p class="pc-sub">Use at least 8 characters and enter your current password.</p><form id="passwordForm" novalidate><div class="profile-field"><label for="pwCurrent">Current password</label><input id="pwCurrent" type="password" autocomplete="current-password"></div><div class="profile-field"><label for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password"></div><div class="profile-field"><label for="pwConfirm">Confirm new password</label><input id="pwConfirm" type="password" autocomplete="new-password"></div><button class="profile-submit" id="pwSubmit" type="submit">Update password</button><div id="pwNotice" class="profile-notice" role="status"></div></form></article></section>`,
+        settings: `<section class="profile-grid"><article class="profile-card"><h3>Profile details</h3><p class="pc-sub">Update the contact details used for your account.</p><div class="profile-avatar-row"><button type="button" class="profile-avatar-btn" id="profAvatarPick" aria-label="Change profile photo"><span class="profile-avatar" id="profAvatarPreview">M</span><span class="profile-avatar-cam" aria-hidden="true"><i class="fa-solid fa-camera"></i></span><span class="profile-avatar-loading" id="profAvatarLoading" aria-hidden="true"><i class="fa-solid fa-spinner fa-spin"></i></span></button><div class="profile-avatar-actions"><strong class="profile-avatar-title">Profile photo</strong><p class="profile-avatar-hint">Tap the photo to change it. JPG, PNG or WebP, up to 10MB.</p><div class="profile-avatar-buttons"><button type="button" class="profile-upload-btn" id="profAvatarChoose"><i class="fa-solid fa-camera"></i> Choose photo</button><button type="button" class="profile-remove-btn" id="profAvatarRemove" hidden><i class="fa-regular fa-trash-can"></i> Remove</button></div></div><input id="profAvatarInput" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><div class="profile-field"><label for="profName">Full name</label><input id="profName" type="text"></div><div class="profile-field"><label for="profEmail">Email address</label><input id="profEmail" type="email" readonly></div><div class="profile-field"><label for="profPhone">Phone number</label><input id="profPhone" type="tel"></div><div class="profile-field"><label for="profAddress">Address</label><input id="profAddress" type="text"></div><button class="profile-submit" id="profileSave" type="button">Save changes</button><div id="profileNotice" class="profile-notice" role="status"></div></article><article class="profile-card"><h3>Change password</h3><p class="pc-sub">Use at least 8 characters and enter your current password.</p><form id="passwordForm" novalidate><div class="profile-field"><label for="pwCurrent">Current password</label><input id="pwCurrent" type="password" autocomplete="current-password"></div><div class="profile-field"><label for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password"></div><div class="profile-field"><label for="pwConfirm">Confirm new password</label><input id="pwConfirm" type="password" autocomplete="new-password"></div><button class="profile-submit" id="pwSubmit" type="submit">Update password</button><div id="pwNotice" class="profile-notice" role="status"></div></form></article></section>`,
         services: `<h2 class="portal-section-title">Available Services &amp; Pricing</h2><p class="pc-sub">Choose a slip type and a lookup method below to generate your NIN or BVN slip.</p><hr class="slip-divider" aria-hidden="true"><div class="slip-pills" id="slipPills" role="tablist" aria-label="Choose an identity section"><button class="slip-pill is-active" type="button" role="tab" aria-selected="true" data-pill="nin">NIN slips</button><button class="slip-pill" type="button" role="tab" aria-selected="false" data-pill="bvn">BVN slips</button></div><div class="slip-shop-panel" id="slipShopPanel"></div><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
         modification: `<h2 class="portal-section-title">Modification Menu</h2><div class="inperson-note" role="note"><strong><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Coming soon</strong><p>NIN and BVN corrections — name, date of birth and phone number — are being upgraded and will be available here shortly. Nothing is charged until they go live.</p></div><p class="pc-sub">Need a correction urgently? <a href="contact.html">Contact our team</a> and we will advise you.</p>`,
         cac: `<h2 class="portal-section-title">C.A.C registration services</h2><p class="pc-sub">Have ready: the proposed names, your full name, NIN and phone number, plus your passport photograph and signature (JPG or PNG, up to 5MB each) — they are uploaded securely with the request.</p><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
@@ -82,7 +126,10 @@
         const name = meta.full_name || meta.username || (user.email || '').split('@')[0] || 'Customer';
         const put = (id,value) => { const el=document.getElementById(id); if(el) el.value=value ?? ''; };
         const set = (id,value) => { const el=document.getElementById(id); if(el) el.textContent=value ?? ''; };
-        set('railUserName',name); set('railAvatar',name.trim().slice(0,1).toUpperCase());
+        set('railUserName',name);
+        renderAvatar(document.getElementById('railAvatar'), meta.avatar_url, name);
+        renderAvatar(document.getElementById('portalInitial'), meta.avatar_url, name);
+        renderAvatar(document.getElementById('profAvatarPreview'), meta.avatar_url, name);
         set('portalName',name); set('portalEmail',user.email || '—'); set('portalPhone',meta.phone || 'Phone not added');
         put('profName',name); put('profEmail',user.email || ''); put('profPhone',meta.phone); put('profAddress',meta.address);
         let walletRaw = 0;
@@ -107,6 +154,83 @@
             const {error:saveError}=await sb.auth.updateUser({data:{...meta,full_name,phone,address}});
             btn.disabled=false; notice.classList.add(saveError?'err':'ok'); notice.textContent=saveError?'Could not save your profile. Please try again.':'Profile updated.';
             if(!saveError){set('railUserName',full_name);set('portalName',full_name);}
+        });
+        /* ── Profile picture ─────────────────────────────────────────────
+           The image goes to the public `avatars` bucket under the customer's
+           own user id, and the public URL is saved in auth metadata as
+           avatar_url. Older photos are deleted after a successful replace. */
+        const avatarInput=document.getElementById('profAvatarInput');
+        const avatarPreview=document.getElementById('profAvatarPreview');
+        const avatarRemove=document.getElementById('profAvatarRemove');
+        const avatarPick=document.getElementById('profAvatarPick');
+        const avatarChoose=document.getElementById('profAvatarChoose');
+        const avatarNotice=document.getElementById('profileNotice');
+        const setAvatarBusy=busy=>{
+            if(avatarPick){ avatarPick.classList.toggle('is-busy',busy); avatarPick.disabled=busy; avatarPick.setAttribute('aria-busy',String(busy)); }
+            if(avatarChoose) avatarChoose.disabled=busy;
+            if(avatarRemove) avatarRemove.disabled=busy;
+        };
+        const avatarSay=(text,ok)=>{ if(!avatarNotice) return; avatarNotice.className='profile-notice visible '+(ok?'ok':'err'); avatarNotice.textContent=text; };
+        const avatarPathFromUrl=url=>{
+            const marker='/storage/v1/object/public/'+AVATAR_BUCKET+'/';
+            const safe=safeAvatarUrl(url);
+            if(!safe.includes(marker)) return '';
+            return decodeURIComponent(safe.split(marker)[1].split('?')[0]);
+        };
+        const removeStoredAvatar=async url=>{
+            const path=avatarPathFromUrl(url);
+            if(!path) return;
+            try{ await sb.storage.from(AVATAR_BUCKET).remove([path]); }catch(_){}
+        };
+        const paintAvatars=url=>{
+            renderAvatar(avatarPreview,url,name);
+            renderAvatar(document.getElementById('railAvatar'),url,name);
+            renderAvatar(document.getElementById('portalInitial'),url,name);
+        };
+        if(avatarRemove) avatarRemove.hidden=!safeAvatarUrl(meta.avatar_url);
+        [avatarPick,avatarChoose].forEach(btn=>btn?.addEventListener('click',()=>{ if(!avatarInput||avatarInput.disabled) return; avatarInput.click(); }));
+        avatarInput?.addEventListener('change', async()=>{
+            const file=avatarInput.files && avatarInput.files[0];
+            if(!file) return;
+            if(!AVATAR_TYPES.includes(file.type)){ avatarSay('Choose a JPG, PNG or WebP image.',false); avatarInput.value=''; return; }
+            if(file.size>AVATAR_MAX_BYTES){ avatarSay('That photo is larger than 10MB. Choose a smaller one.',false); avatarInput.value=''; return; }
+            avatarInput.disabled=true; setAvatarBusy(true); avatarSay('Uploading your photo…',true);
+            try{
+                const blob=await compressAvatar(file);
+                const path=user.id+'/avatar-'+Date.now()+'.jpg';
+                const {error:uploadError}=await sb.storage.from(AVATAR_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});
+                if(uploadError) throw uploadError;
+                const {data:pub}=sb.storage.from(AVATAR_BUCKET).getPublicUrl(path);
+                const url=pub?.publicUrl||'';
+                if(!url) throw new Error('Could not create the photo link.');
+                const oldUrl=meta.avatar_url;
+                const {error:metaError}=await sb.auth.updateUser({data:{...meta,avatar_url:url}});
+                if(metaError) throw metaError;
+                meta.avatar_url=url; paintAvatars(url);
+                if(avatarRemove) avatarRemove.hidden=false;
+                await removeStoredAvatar(oldUrl);
+                avatarSay('Profile photo updated.',true);
+            }catch(err){
+                const msg=/bucket/i.test(String(err?.message||''))
+                    ? 'Profile photo storage is not set up yet. Please contact support.'
+                    : (err?.message||'Could not upload your photo. Please try again.');
+                avatarSay(msg,false);
+            }
+            finally{ setAvatarBusy(false); avatarInput.disabled=false; avatarInput.value=''; }
+        });
+        avatarRemove?.addEventListener('click', async()=>{
+            if(!confirm('Remove your profile photo?')) return;
+            const oldUrl=meta.avatar_url;
+            setAvatarBusy(true);
+            try{
+                const {error}=await sb.auth.updateUser({data:{...meta,avatar_url:null}});
+                if(error) throw error;
+                meta.avatar_url=null; paintAvatars(null);
+                avatarRemove.hidden=true;
+                await removeStoredAvatar(oldUrl);
+                avatarSay('Profile photo removed.',true);
+            }catch(err){ avatarSay(err?.message||'Could not remove your photo.',false); }
+            finally{ setAvatarBusy(false); }
         });
         document.getElementById('passwordForm')?.addEventListener('submit',async e=>{
             e.preventDefault();const notice=document.getElementById('pwNotice'),btn=document.getElementById('pwSubmit');notice.className='profile-notice visible';

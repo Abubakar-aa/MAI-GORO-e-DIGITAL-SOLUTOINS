@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="portal-layout.css?v=20261130-fundrail">
+    <link rel="stylesheet" href="portal-layout.css?v=20261204-avatar2">
     <link rel="icon" type="image/webp" href="img/logo.webp">
     <style>
         .fund-main { max-width: 700px; margin: 0 auto; padding: 140px 24px 70px; }
@@ -195,7 +195,7 @@
         @media (prefers-reduced-motion: reduce) { .fund-btn, .copy-btn { transition: none; } .fund-btn:hover, .copy-btn:hover { transform: none; } }
         .fund-workspace { width: 100%; max-width: 1500px; margin: 0 auto; padding: 128px 28px 48px; display: grid; grid-template-columns: 262px minmax(0,1fr); align-items: start; gap: 24px; }
         .fund-workspace .fund-main { width: 100%; max-width: none; margin: 0; padding: 0; min-width: 0; }
-        .fund-workspace .service-shortcuts { position: sticky; }
+        @media (min-width: 701px) { .fund-workspace .service-shortcuts { position: sticky; } }
         @media (max-width: 700px) {
             .fund-workspace { display: block; padding: 118px 16px 50px; }
             .fund-workspace .fund-main { padding: 0; }
@@ -234,7 +234,7 @@
         <button type="button" class="rail-toggle" id="fundRailToggle" aria-expanded="false" aria-controls="fundAccountShortcuts" aria-label="Account menu"><i class="fa-solid fa-bars" aria-hidden="true"></i><span class="rail-toggle-label">Account Menu</span></button>
         <button type="button" class="rail-backdrop" id="fundRailBackdrop" hidden aria-label="Close account menu"></button>
         <nav class="service-shortcuts" id="fundAccountShortcuts" aria-label="Customer account shortcuts">
-            <div class="rail-user"><div class="rail-avatar" id="fundRailAvatar" aria-hidden="true">M</div><h3 class="rail-name" id="fundRailName">Customer</h3><div class="rail-wallet">Wallet: <strong class="rail-badge" id="fundRailBalance">…</strong></div></div>
+            <div class="rail-user"><a class="rail-avatar-link" href="portal-settings.html" aria-label="Change profile photo" title="Change profile photo"><div class="rail-avatar" id="fundRailAvatar" aria-hidden="true">M</div><span class="rail-avatar-cam" aria-hidden="true"><i class="fa-solid fa-camera"></i></span></a><h3 class="rail-name" id="fundRailName">Customer</h3><div class="rail-wallet">Wallet: <strong class="rail-badge" id="fundRailBalance">…</strong></div></div>
             <a class="rail-item" href="portal.html"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><span>Dashboard</span></a>
             <div class="rail-header-label">Account</div>
             <a class="rail-item" href="portal-transactions.html"><i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Transactions</span></a>
@@ -290,6 +290,10 @@
             <h2>Get a dedicated transfer account</h2>
             <p class="hint">Your personal funding account is created instantly — no BVN or NIN needed. Send transfers to it from any bank and your wallet is credited automatically.</p>
             <form id="fundingSetupForm" novalidate>
+                <div class="gate-field">
+                    <label for="fundingSetupPhone">Phone number</label>
+                    <input id="fundingSetupPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="e.g. 08144372466">
+                </div>
                 <button type="submit" class="fund-btn" id="fundingSetupBtn"><i class="fa-solid fa-building-columns"></i> Create My Funding Account</button>
                 <div class="notice error" id="fundingSetupNotice" role="alert" aria-live="polite"></div>
             </form>
@@ -313,7 +317,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/slider-config.js"></script>
 <script src="js/shop-config.js"></script>
-<script src="js/account-gate.js?v=20261028-paystack-reason"></script>
+<script src="js/account-gate.js?v=20261203-gate-phone"></script>
 <script>
     /* ── Provider-assigned transfer account ──
        Only show an account assigned to this customer. Without one, keep
@@ -430,12 +434,21 @@
         const notice = el('fundingSetupNotice');
         notice.style.display = 'none';
 
+        const phoneInput = el('fundingSetupPhone');
+        const phone = (phoneInput?.value || '').trim().replace(/[\s-]/g, '');
+        if (!/^(\+?234|0)[789][01]\d{8}$/.test(phone)) {
+            notice.textContent = 'Enter a valid Nigerian phone number.';
+            notice.style.display = 'block';
+            if (phoneInput) phoneInput.focus();
+            return;
+        }
+
         const btn = el('fundingSetupBtn');
         btn.disabled = true;
         btn.classList.add('is-loading');
         btn.textContent = 'Creating secure funding account…';
         try {
-            const { data, error } = await sb.functions.invoke('create-reserved-account', { body: {} });
+            const { data, error } = await sb.functions.invoke('create-reserved-account', { body: { phone } });
             if (data?.account?.account_number) {
                 showAccount({
                     bank: data.account.bank_name,
@@ -501,9 +514,16 @@
         activeWalletUserId = user.id;
         refreshBalanceBtn.disabled = false;
         const meta = user.user_metadata || {};
+        const fundingPhone = el('fundingSetupPhone');
+        if (fundingPhone) fundingPhone.value = meta.phone || meta.phone_number || '';
         const railName = meta.full_name || meta.username || (user.email || '').split('@')[0] || 'Customer';
         el('fundRailName').textContent = railName;
-        el('fundRailAvatar').textContent = railName.trim().charAt(0).toUpperCase() || 'M';
+        const fundAvatarEl = el('fundRailAvatar');
+        const fundAvatarUrl = /^https?:\/\//i.test(String(meta.avatar_url || '')) ? meta.avatar_url : '';
+        if (fundAvatarEl) {
+            if (fundAvatarUrl) fundAvatarEl.innerHTML = `<img src="${fundAvatarUrl.replace(/"/g, '&quot;')}" alt="">`;
+            else fundAvatarEl.textContent = railName.trim().charAt(0).toUpperCase() || 'M';
+        }
         const [balance] = await Promise.all([loadBalance(user.id), resolveFundingDetails(user.id)]);
 
         // Activation gate: a brand-new customer must generate a virtual

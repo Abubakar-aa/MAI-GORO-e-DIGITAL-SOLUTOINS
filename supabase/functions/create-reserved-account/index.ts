@@ -65,6 +65,16 @@ async function findCustomer(email: string): Promise<string | null> {
   }
 }
 
+// Paystack refuses to create a customer/dedicated account without a phone
+// number. Google sign-ups (and older accounts) have no phone in their
+// metadata, so accept 080…, 23480… and +23480… and normalise to 080….
+function normalizePhone(raw: unknown): string {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  if (digits.length === 13 && digits.startsWith("234")) return "0" + digits.slice(3);
+  if (digits.length === 11 && digits.startsWith("0")) return digits;
+  return "";
+}
+
 Deno.serve(async (req) => {
   const cors = {
     "Access-Control-Allow-Origin": "*",
@@ -88,6 +98,10 @@ Deno.serve(async (req) => {
       return Response.json({ ok: false, error: "Your session has expired — please sign in again." }, { headers: cors });
     }
 
+    // The activation dialog can pass the phone explicitly, which covers Google
+    // sign-ups (they have no phone in their auth metadata).
+    const payload = await req.json().catch(() => ({})) as Record<string, unknown>;
+
     // 2. Already has a funding account? Return it (idempotent).
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE);
     const { data: existing } = await admin
@@ -108,9 +122,17 @@ Deno.serve(async (req) => {
     const nameParts = fullName.split(/\s+/);
     const firstName = nameParts[0] || "Mai";
     const lastName = nameParts.slice(1).join(" ") || "Customer";
+    const phone = normalizePhone(payload.phone ?? meta.phone ?? meta.phone_number);
+    if (!phone) {
+      return Response.json(
+        { ok: false, error: "A phone number is required to create your virtual account. Please add your phone number and try again." },
+        { headers: cors },
+      );
+    }
 
     // 4. Ensure a Paystack customer exists (idempotent by email).
     let customerCode = "";
+    let reusedCustomer = false;
     try {
       const created = await paystack("/customer", {
         method: "POST",
@@ -118,23 +140,43 @@ Deno.serve(async (req) => {
           email: user.email,
           first_name: firstName,
           last_name: lastName,
-          phone: meta.phone || undefined,
+          phone,
         }),
       });
       customerCode = created?.data?.customer_code ?? "";
     } catch (createErr) {
       // A previous attempt may already have created this customer — look it up.
       customerCode = user.email ? await findCustomer(user.email) : null;
+      reusedCustomer = Boolean(customerCode);
       if (!customerCode) throw createErr;
     }
     if (!customerCode) throw new Error("Paystack did not return a customer code");
+
+    // Older customers may exist in Paystack without a phone (for example a
+    // Google sign-up). Add it before asking for the dedicated account.
+    if (reusedCustomer) {
+      try {
+        await paystack(`/customer/${encodeURIComponent(customerCode)}`, {
+          method: "PUT",
+          body: JSON.stringify({ first_name: firstName, last_name: lastName, phone }),
+        });
+      } catch (updateErr) {
+        console.error("create-reserved-account: customer phone update failed:", (updateErr as Error)?.message);
+      }
+    }
 
     // 5. Create the dedicated virtual account (NUBAN) for that customer.
     const preferred: Record<string, string> = {};
     if (PAYSTACK_PREFERRED_BANK) preferred.preferred_bank = PAYSTACK_PREFERRED_BANK;
     const nuban = await paystack("/dedicated_account", {
       method: "POST",
-      body: JSON.stringify({ customer: customerCode, ...preferred }),
+      body: JSON.stringify({
+        customer: customerCode,
+        first_name: firstName,
+        last_name: lastName,
+        phone,
+        ...preferred,
+      }),
     });
     const accountNumber = String(nuban?.data?.account_number ?? "");
     if (!accountNumber) throw new Error("Paystack did not return an account number");
@@ -160,6 +202,14 @@ Deno.serve(async (req) => {
     return Response.json({ assigned: true, account: stored }, { headers: cors });
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
+    // A missing phone is a user-fixable issue, not a setup problem — show a
+    // plain message without the diagnostic suffix.
+    if (/phone number is required/i.test(message)) {
+      return Response.json(
+        { ok: false, error: "Your account has no phone number yet. Please add your phone number and try again." },
+        { headers: cors },
+      );
+    }
     // Harmless setup diagnostics appended to the visible error: which key
     // TYPE is configured (never the key itself) and whether the test-bank
     // secret is set. Turns "Dedicated NUBAN is not available…" into an
