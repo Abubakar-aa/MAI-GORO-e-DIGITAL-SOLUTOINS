@@ -91,10 +91,7 @@ window.MGAccountGate = (function () {
                     <p class="gate-msg" id="gateMsg" role="status" aria-live="polite"></p>
                 </form>
 
-                <div class="gate-or"><span>or</span></div>
-                <p class="gate-alt-title">Rather do it with our team?</p>
-                <p class="gate-alt-sub">Skip the virtual account for now and use any service through our contact page —
-                    or chat with us on WhatsApp and we will handle everything for you.</p>
+                <p class="gate-alt-title">Need help?</p>
                 <div class="gate-actions">
                     <a class="gate-btn" id="gateContact" href="contact.html"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Use the contact page</a>
                     <a class="gate-btn gate-btn-wa" id="gateWa" href="${waLink}" target="_blank" rel="noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Chat on WhatsApp</a>
