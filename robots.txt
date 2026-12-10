@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /private-files.html
 
-Sitemap: https://maigoro.netlify.app/sitemap.xml
+Sitemap: https://maigoro.com.ng/sitemap.xml

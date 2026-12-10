@@ -6,9 +6,9 @@ This package gives your website a secure admin area:
 
 |Page|Address|Who can see it|
 |-|-|-|
-|Admin login|`your-site.netlify.app/mai-goro-admin-panel/admin/login.html`|Nobody until you create their account|
-|Admin dashboard|`your-site.netlify.app/mai-goro-admin-panel/admin/index.html`|Logged-in admins only|
-|Password reset|`your-site.netlify.app/mai-goro-admin-panel/admin/reset-password.html`|Anyone with the emailed link|
+|Admin login|`maigoro.com.ng/mai-goro-admin-panel/admin/login.html`|Nobody until you create their account|
+|Admin dashboard|`maigoro.com.ng/mai-goro-admin-panel/admin/index.html`|Logged-in admins only|
+|Password reset|`maigoro.com.ng/mai-goro-admin-panel/admin/reset-password.html`|Anyone with the emailed link|
 |Live slides|Loaded automatically on your homepage slider|Everyone (public can only READ)|
 
 ---
@@ -49,8 +49,8 @@ The `sql/phase8-run-this-migration.sql` file in the project root creates the
 Supabase → Authentication → URL Configuration → Redirect URLs:
 
 ```
-https://your-site.netlify.app/mai-goro-admin-panel/admin/reset-password.html
-https://your-site.netlify.app/reset-password.html
+https://maigoro.com.ng/mai-goro-admin-panel/admin/reset-password.html
+https://maigoro.com.ng/reset-password.html
 ```
 
 \---
@@ -154,7 +154,7 @@ Replace the old hardcoded slider code (the 6 slides markup + its script) with:
 
 ## STEP 7 — Test
 
-1. Go to `your-site.netlify.app/mai-goro-admin-panel/admin/login.html` and log in with your admin email/password.
+1. Go to `maigoro.com.ng/mai-goro-admin-panel/admin/login.html` and log in with your admin email/password.
 2. Add a test slide with a flyer image → check it appears on the homepage.
 3. Record a test activity → it stays private inside the admin dashboard.
 4. Delete the test slide/activity to clean up.
@@ -165,7 +165,7 @@ Replace the old hardcoded slider code (the 6 slides markup + its script) with:
 
 1. Supabase → Authentication → Users → Add user → create their account.
 2. Supabase → SQL Editor → `insert into public.admins (email) values ('their@email.com');`
-3. Send them `your-site.netlify.app/mai-goro-admin-panel/admin/login.html` to sign in.
+3. Send them `maigoro.com.ng/mai-goro-admin-panel/admin/login.html` to sign in.
 
 ## Adding public user registration (LATER, when ready)
 
