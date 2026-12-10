@@ -76,7 +76,7 @@
         wallet: `<section class="dash-cards-row"><article class="dash-card"><div class="dash-card-title">Available balance</div><div class="dash-card-val" id="walletBalance">—</div><div class="dash-card-sub" id="walletSub">Loading your wallet…</div><div class="dash-card-actions"><a href="fund-wallet.html" class="v-btn v-btn-copy">Fund wallet</a><a href="portal-transactions.html" class="v-btn v-btn-copy">Transaction history</a></div></article><article class="dash-card"><div class="dash-card-title">Dedicated Funding Account</div><div id="fundingAccount"><div class="dash-card-val dash-card-val-sm" id="fundingAccountState">Checking…</div><div class="dash-card-sub" id="fundingAccountSub">Loading your assigned account details.</div></div><div class="dash-card-actions"><a href="fund-wallet.html" class="v-btn v-btn-copy">Funding options</a></div></article></section>`,
         transactions: `<section class="tx-panel"><div class="table-scroll"><table class="ledger-table"><thead><tr><th>Reference</th><th>Description</th><th>Amount</th><th>Balance</th><th>Status</th><th>Date</th></tr></thead><tbody id="txTableBody"><tr><td colspan="6">Loading your transactions…</td></tr></tbody></table></div></section>`,
         settings: `<section class="profile-grid"><article class="profile-card"><h3>Profile details</h3><p class="pc-sub">Update the contact details used for your account.</p><div class="profile-avatar-row"><button type="button" class="profile-avatar-btn" id="profAvatarPick" aria-label="Change profile photo"><span class="profile-avatar" id="profAvatarPreview">M</span><span class="profile-avatar-cam" aria-hidden="true"><i class="fa-solid fa-camera"></i></span><span class="profile-avatar-loading" id="profAvatarLoading" aria-hidden="true"><i class="fa-solid fa-spinner fa-spin"></i></span></button><div class="profile-avatar-actions"><strong class="profile-avatar-title">Profile photo</strong><p class="profile-avatar-hint">Tap the photo to change it. JPG, PNG or WebP, up to 10MB.</p><div class="profile-avatar-buttons"><button type="button" class="profile-upload-btn" id="profAvatarChoose"><i class="fa-solid fa-camera"></i> Choose photo</button><button type="button" class="profile-remove-btn" id="profAvatarRemove" hidden><i class="fa-regular fa-trash-can"></i> Remove</button></div></div><input id="profAvatarInput" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><div class="profile-field"><label for="profName">Full name</label><input id="profName" type="text"></div><div class="profile-field"><label for="profEmail">Email address</label><input id="profEmail" type="email" readonly></div><div class="profile-field"><label for="profPhone">Phone number</label><input id="profPhone" type="tel"></div><div class="profile-field"><label for="profAddress">Address</label><input id="profAddress" type="text"></div><button class="profile-submit" id="profileSave" type="button">Save changes</button><div id="profileNotice" class="profile-notice" role="status"></div></article><article class="profile-card"><h3>Change password</h3><p class="pc-sub">Use at least 8 characters and enter your current password.</p><form id="passwordForm" novalidate><div class="profile-field"><label for="pwCurrent">Current password</label><input id="pwCurrent" type="password" autocomplete="current-password"></div><div class="profile-field"><label for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password"></div><div class="profile-field"><label for="pwConfirm">Confirm new password</label><input id="pwConfirm" type="password" autocomplete="new-password"></div><button class="profile-submit" id="pwSubmit" type="submit">Update password</button><div id="pwNotice" class="profile-notice" role="status"></div></form></article></section>`,
-        services: `<h2 class="portal-section-title">Available Services &amp; Pricing</h2><p class="pc-sub">Choose a slip type and a lookup method below to generate your NIN or BVN slip.</p><hr class="slip-divider" aria-hidden="true"><div class="slip-pills" id="slipPills" role="tablist" aria-label="Choose an identity section"><button class="slip-pill is-active" type="button" role="tab" aria-selected="true" data-pill="nin">NIN slips</button><button class="slip-pill" type="button" role="tab" aria-selected="false" data-pill="bvn">BVN slips</button></div><div class="slip-shop-panel" id="slipShopPanel"></div><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
+        services: `<h2 class="portal-section-title">Available Services &amp; Pricing</h2><p class="pc-sub">Choose a slip type and a lookup method below to generate your NIN or BVN slip, or scroll to More services for IPE clearance.</p><hr class="slip-divider" aria-hidden="true"><div class="slip-pills" id="slipPills" role="tablist" aria-label="Choose an identity section"><button class="slip-pill is-active" type="button" role="tab" aria-selected="true" data-pill="nin">NIN slips</button><button class="slip-pill" type="button" role="tab" aria-selected="false" data-pill="bvn">BVN slips</button></div><div class="slip-shop-panel" id="slipShopPanel"></div><h2 class="portal-section-title">More services</h2><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
         modification: `<h2 class="portal-section-title">Modification Menu</h2><div class="inperson-note" role="note"><strong><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Coming soon</strong><p>NIN and BVN corrections — name, date of birth and phone number — are being upgraded and will be available here shortly. Nothing is charged until they go live.</p></div><p class="pc-sub">Need a correction urgently? <a href="contact.html">Contact our team</a> and we will advise you.</p>`,
         cac: `<h2 class="portal-section-title">C.A.C registration services</h2><p class="pc-sub">Have ready: the proposed names, your full name, NIN and phone number, plus your passport photograph and signature (JPG or PNG, up to 5MB each) — they are uploaded securely with the request.</p><div id="serviceGroups"><p class="orders-loading">Loading available services…</p></div><section class="request-panel" id="serviceRequestPanel" hidden></section>`,
         history: `<section class="portal-orders"><p class="orders-loading" id="verifyState">Loading your verification requests…</p><div id="verifyList"></div></section>`,
@@ -270,13 +270,14 @@
         bvn:{title:'BVN Verification',icon:'fa-building-columns'},
         cac:{title:'C.A.C Registration',icon:'fa-briefcase'},
         exam:{title:'Exam PINs',icon:'fa-graduation-cap'},
+        ipe:{title:'IPE Clearance',icon:'fa-bolt'},
         modification:{title:'Modification Menu',icon:'fa-user-pen'}
     };
     /* Per-service icons were dropped along with the card badge row (each card
        now shows its own preview image instead). */
     const SERVICE_IMAGES={
         nin_search:'nin.webp',nin_search_v3:'nin.webp',nin_search_v4:'nin.webp',nin_search_v5:'nin.webp',
-        nin_by_phone:'nin.webp',nin_by_phone_v3:'nin.webp',nin_ipe_clearance:'nin.webp',
+        nin_by_phone:'nin.webp',nin_by_phone_v3:'nin.webp',nin_ipe_clearance:'nin.webp',ipe_clearance:'nin.webp',ipe_modification:'nin.webp',
         nin_standard_slip:'standard.jpeg',nin_premium_slip:'premium.jpeg',nin_validation:'nin.webp',
         nin_demographics:'nin.webp',nin_modification:'nin.webp',
         bvn_search:'bvncard.jpeg',bvn_pro:'bvncard.jpeg',bvn_by_phone:'bvncard.jpeg',
@@ -285,7 +286,7 @@
         mod_nin_name:'nin.webp',mod_nin_dob:'nin.webp',mod_nin_phone:'nin.webp',
         mod_bvn_name:'bvncard.jpeg',mod_bvn_dob:'bvncard.jpeg',mod_bvn_phone:'bvncard.jpeg'
     };
-    const SERVICE_CATEGORY_IMAGES={nin:'nin.webp',bvn:'bvncard.jpeg',cac:'company.webp',exam:'pin.webp',modification:'nin.webp'};
+    const SERVICE_CATEGORY_IMAGES={nin:'nin.webp',bvn:'bvncard.jpeg',cac:'company.webp',exam:'pin.webp',ipe:'nin.webp',modification:'nin.webp'};
     const PIN_PRODUCT_IMAGES={waec:'waec.png',neco:'neco-token.png',nabteb:'nabteb.png',nbais:'nbais.png'};
     function serviceImageMarkup(file,alt){
         if(!file)return '';
@@ -306,7 +307,7 @@
                 button.setAttribute('aria-selected',String(on));
             });
             document.querySelectorAll('#serviceGroups .svc-group').forEach(group=>{
-                group.hidden=group.dataset.cat!==cat;
+                group.hidden=group.dataset.cat!==cat&&group.dataset.cat!=='ipe';
             });
             renderSlipShop(cat,services);
         };
@@ -344,14 +345,15 @@
         const allowed={
             nin:['nin_ipe_clearance'],
             bvn:['bvn_by_phone'],
+            ipe:['ipe_clearance','ipe_modification'],
             exam:['neco_token','waec_result_checker','nabteb_token','nbais_token'],
             cac:['cac_business_name','cac_company_ltd','cac_organization_registration'],
             modification:['mod_nin_name','mod_bvn_name','mod_nin_dob','mod_bvn_dob','mod_nin_phone','mod_bvn_phone']
         };
         /* The main services catalogue also exposes the C.A.C cards; its
            dedicated side-panel page remains available. */
-        const pageCategories={services:['nin','bvn'],modification:['modification'],cac:['cac'],pins:['exam']}[page]||Object.keys(allowed);
-        const names={nin_by_phone:'NIN Phone Number',nin_search:'NIN Verification',nin_search_v3:'NIN Verification V3',nin_search_v4:'NIN Search V4',nin_search_v5:'NIN Verification V5',nin_by_phone_v3:'NIN By Phone V3',nin_ipe_clearance:'Personalization Services',bvn_search:'BVN Verification',bvn_by_phone:'BVN Retrieval by Phone',cac_business_name:'CAC Business Name Registration',cac_company_ltd:'CAC Limited Company Registration',cac_organization_registration:'CAC Organization Registration',mod_nin_name:'Correction of Name NIN',mod_bvn_name:'Correction of Name BVN',mod_nin_dob:'Correction of DOB NIN',mod_bvn_dob:'Correction of DOB BVN',mod_nin_phone:'Change of Phone Number NIN',mod_bvn_phone:'Change of Phone Number BVN'};
+        const pageCategories={services:['nin','bvn','ipe'],modification:['modification'],cac:['cac'],pins:['exam']}[page]||Object.keys(allowed);
+        const names={nin_by_phone:'NIN Phone Number',nin_search:'NIN Verification',nin_search_v3:'NIN Verification V3',nin_search_v4:'NIN Search V4',nin_search_v5:'NIN Verification V5',nin_by_phone_v3:'NIN By Phone V3',nin_ipe_clearance:'Personalization Services',ipe_clearance:'IPE Clearance',ipe_modification:'MOD IPE Clearance',bvn_search:'BVN Verification',bvn_by_phone:'BVN Retrieval by Phone',cac_business_name:'CAC Business Name Registration',cac_company_ltd:'CAC Limited Company Registration',cac_organization_registration:'CAC Organization Registration',mod_nin_name:'Correction of Name NIN',mod_bvn_name:'Correction of Name BVN',mod_nin_dob:'Correction of DOB NIN',mod_bvn_dob:'Correction of DOB BVN',mod_nin_phone:'Change of Phone Number NIN',mod_bvn_phone:'Change of Phone Number BVN'};
         const groups=[];let products=[];
         for(const [cat,codes] of Object.entries(allowed)){
             if(!pageCategories.includes(cat))continue;
@@ -367,7 +369,7 @@
             const cards=rows.map(service=>serviceCard(service,names[service.code]||service.name,cat));
             if(cat==='bvn')cards.push(categoryShortcutCard('BVN Modification','BVN name, date-of-birth and phone-number corrections are coming soon.','portal-modification.html','Coming soon','fa-user-pen','bvn','Coming soon'));
             if(!cards.length)continue;
-            groups.push(serviceGroup(cat,cards,'',page==='services'?'More services':''));
+            groups.push(serviceGroup(cat,cards,''));
         }
         const emptyHint=page==='modification'?'No corrections are listed yet. <small>Site owner: run <b>sql/RUN-ALL-PENDING-MIGRATIONS.sql</b> in the Supabase SQL Editor, then refresh this page.</small>':page==='cac'?'No C.A.C services are listed yet. <small>Site owner: run <b>sql/RUN-ALL-PENDING-MIGRATIONS.sql</b> in the Supabase SQL Editor, then refresh this page.</small>':page==='pins'?'No exam PINs are listed yet. <small>Site owner: run <b>sql/RUN-ALL-PENDING-MIGRATIONS.sql</b> in the Supabase SQL Editor, then refresh this page.</small>':'No services are currently available.';
         root.innerHTML=groups.join('')||`<p class="orders-empty">${emptyHint}</p>`;
@@ -776,6 +778,51 @@
             }
         });
     }
+    /* Instant IPE clearance: submit the tracking ID to the provider, charge the
+       wallet only after the provider accepts, then show the reference. */
+    function openIpeRequest(service){
+        const panel=document.getElementById('serviceRequestPanel');
+        if(!panel)return;
+        const price=Number(service.price)||0;
+        const submitLabel=price?`Clear IPE — charge ${money(price)}`:'Submit IPE request';
+        panel.hidden=false;
+        panel.innerHTML=`<div class="request-heading"><div><h2>${esc(service.name)}</h2><p>${esc(service.description||'Clear a stuck NIN enrolment tracking ID.')}</p></div><strong>${price?money(price):'Price on request'}</strong></div><form id="ipeForm" novalidate><div class="request-fields"><label class="request-field"><span>Enrolment Tracking ID *</span><input id="ipeTrackingId" type="text" required autocomplete="off" spellcheck="false" placeholder="e.g. WN0123456789ABC"></label></div><p class="request-note">Your wallet will be charged <b>${price?money(price):'the listed price'}</b> when the provider accepts this request. If the provider rejects it or cannot be reached, you will not be charged. If the provider later rejects the clearance, our team will refund your wallet. Arewa Smart may finish the clearance after submission; you can track the reference in your verification history.</p><div class="request-actions"><button class="profile-submit" id="ipeSubmit" type="submit">${submitLabel}</button><a class="v-btn v-btn-copy" href="portal-history.html">View request history</a></div><div class="profile-notice" id="ipeNotice" role="status"></div></form>`;
+        panel.scrollIntoView({behavior:'smooth',block:'start'});
+        document.getElementById('ipeForm').addEventListener('submit',async event=>{
+            event.preventDefault();
+            const notice=document.getElementById('ipeNotice'),button=document.getElementById('ipeSubmit');
+            notice.className='profile-notice visible';
+            const input=document.getElementById('ipeTrackingId');
+            const trackingId=String(input.value||'').replace(/\s+/g,'').toUpperCase();
+            if(!/^[A-Z0-9]{8,25}$/.test(trackingId)){notice.classList.add('err');notice.textContent='Enter a valid enrolment tracking ID (at least 8 letters or numbers).';input.focus();return;}
+            const {data:sessionData,error:sessionError}=await sb.auth.getSession(),customer=sessionData?.session?.user;
+            if(sessionError||!customer){location.replace('login.html?next='+encodeURIComponent('portal-services.html?service='+service.code));return;}
+            const metadata=customer.user_metadata||{},customerName=String(metadata.full_name||metadata.name||'').trim(),customerPhone=String(metadata.phone||metadata.phone_number||'').trim().replace(/[\s-]/g,'');
+            if(!customerName||!customerPhone){notice.classList.add('err');notice.textContent='Add your full name and phone number in Account Settings before submitting.';return;}
+            if(!window.confirm(`Charge ${price?money(price):'the listed price'} from your wallet for ${service.name}?\n\nTracking ID: ${trackingId}\n\nYour wallet is charged only if the provider accepts the request.`))return;
+            button.disabled=true;button.textContent='Submitting…';
+            try{
+                const {data,error}=await sb.functions.invoke('verify-ipe',{body:{service_code:service.code,tracking_id:trackingId}});
+                if(error)throw new Error('Could not reach the IPE service. Please try again.');
+                if(!data?.ok){
+                    notice.classList.add('err');
+                    if(data?.error==='insufficient_balance'){notice.textContent=`Your wallet balance (${money(data?.balance||0)}) is not enough. Fund your wallet, then try again.`;}
+                    else notice.textContent=data?.message||'Could not submit this IPE request. Nothing was charged. Please try again.';
+                    button.disabled=false;button.textContent=submitLabel;return;
+                }
+                if(typeof data.balance==='number'){
+                    const balance=money(data.balance);
+                    const rail=document.getElementById('railWalletBalance');if(rail)rail.textContent=balance;
+                    const wallet=document.getElementById('walletBalance');if(wallet)wallet.textContent=balance;
+                }
+                const pending=String(data.status||'pending').toLowerCase()!=='completed';
+                panel.innerHTML=`<div class="request-success"><span class="cat-icon-wrap spec"><i class="fa-solid fa-check"></i></span><h2>IPE request submitted</h2><p>${esc(service.name)} · ${money(data.amount||price)} charged from your wallet.</p><dl class="slip-result"><div><dt>Tracking ID</dt><dd>${esc(trackingId)}</dd></div><div><dt>Provider reference</dt><dd>${esc(data.provider_reference||'—')}</dd></div><div><dt>Status</dt><dd>${esc(data.status||'pending')}</dd></div></dl><p class="pc-sub" style="margin:16px 0 8px">${pending?'Arewa Smart is processing this clearance. Your history will show the reference; our team will update it when the clearance is completed.':'The provider has completed this request. Check your verification history for the result.'}</p><a class="profile-submit" href="portal-history.html">View verification history</a></div>`;
+            }catch(error){
+                notice.classList.add('err');notice.textContent=error.message||'Could not submit this IPE request. Please try again.';
+                button.disabled=false;button.textContent=submitLabel;
+            }
+        });
+    }
     async function openServiceRequest(services){
         const panel=document.getElementById('serviceRequestPanel');
         const code=new URLSearchParams(location.search).get('service');
@@ -798,9 +845,10 @@
         }
         const service=services.find(item=>item.code===code);
         if(!service){panel.hidden=false;panel.innerHTML='<p class="orders-empty">This service is unavailable right now. Choose an available service from the list.</p>';return;}
+        if(code==='ipe_clearance'||code==='ipe_modification'){openIpeRequest(service);return;}
         if(page==='services'&&(code==='nin_search'||code==='nin_by_phone'||code==='bvn_search')){activateSlipTab(code.startsWith('bvn')?'bvn':'nin');return;}
         const fieldSpecs={
-            nin_by_phone:[['inputPhoneLookup','Registered phone number','tel','required']],nin_search:[['inputNin','NIN','text','required']],nin_ipe_clearance:[['inputTrackingId','Tracking ID','text','required']],bvn_search:[['inputBvn','BVN','text','required']],bvn_by_phone:[['inputPhoneLookup','Registered phone number','tel','required']],bvn_modification:[['inputBvn','BVN','text','required']],mod_bvn_name:[['inputBvn','BVN','text','required'],['modCorrectName','Correct full name (how it should be)','text','required']],mod_bvn_dob:[['inputBvn','BVN','text','required'],['modCorrectDob','Correct date of birth','date','required']],mod_bvn_phone:[['inputBvn','BVN','text','required'],['modCorrectPhone','New phone number','tel','required']],cac_business_name:[['inputCacName1','Proposed business name 1','text','required'],['inputCacName2','Proposed business name 2','text','required'],['cacOwnerName','Proprietor / proposer full name','text','required'],['cacOwnerNin','Proprietor NIN','text','required'],['cacPhone','Contact phone number','tel','required'],['cacNature','Nature of business','text','required']],cac_company_ltd:[['inputCacName1','Proposed company name 1','text','required'],['inputCacName2','Proposed company name 2','text','required'],['cacOwnerName','Director full name','text','required'],['cacOwnerNin','Director NIN','text','required'],['cacPhone','Contact phone number','tel','required'],['cacNature','Object of business','text','required']],cac_organization_registration:[['inputCacName1','Proposed organization name 1','text','required'],['inputCacName2','Proposed organization name 2','text','required'],['cacOwnerName','Chairperson / trustee full name','text','required'],['cacOwnerNin','Trustee NIN','text','required'],['cacPhone','Contact phone number','tel','required'],['cacAddress','Registered address','text','required']]
+            nin_by_phone:[['inputPhoneLookup','Registered phone number','tel','required']],nin_search:[['inputNin','NIN','text','required']],nin_ipe_clearance:[['inputTrackingId','Tracking ID','text','required']],ipe_clearance:[['inputTrackingId','Tracking ID','text','required']],ipe_modification:[['inputTrackingId','Tracking ID','text','required']],bvn_search:[['inputBvn','BVN','text','required']],bvn_by_phone:[['inputPhoneLookup','Registered phone number','tel','required']],bvn_modification:[['inputBvn','BVN','text','required']],mod_bvn_name:[['inputBvn','BVN','text','required'],['modCorrectName','Correct full name (how it should be)','text','required']],mod_bvn_dob:[['inputBvn','BVN','text','required'],['modCorrectDob','Correct date of birth','date','required']],mod_bvn_phone:[['inputBvn','BVN','text','required'],['modCorrectPhone','New phone number','tel','required']],cac_business_name:[['inputCacName1','Proposed business name 1','text','required'],['inputCacName2','Proposed business name 2','text','required'],['cacOwnerName','Proprietor / proposer full name','text','required'],['cacOwnerNin','Proprietor NIN','text','required'],['cacPhone','Contact phone number','tel','required'],['cacNature','Nature of business','text','required']],cac_company_ltd:[['inputCacName1','Proposed company name 1','text','required'],['inputCacName2','Proposed company name 2','text','required'],['cacOwnerName','Director full name','text','required'],['cacOwnerNin','Director NIN','text','required'],['cacPhone','Contact phone number','tel','required'],['cacNature','Object of business','text','required']],cac_organization_registration:[['inputCacName1','Proposed organization name 1','text','required'],['inputCacName2','Proposed organization name 2','text','required'],['cacOwnerName','Chairperson / trustee full name','text','required'],['cacOwnerNin','Trustee NIN','text','required'],['cacPhone','Contact phone number','tel','required'],['cacAddress','Registered address','text','required']]
         };
         const modificationCodes=['mod_nin_name','mod_bvn_name','mod_nin_dob','mod_bvn_dob','mod_nin_phone','mod_bvn_phone'];
         const isModification=modificationCodes.includes(code);
@@ -862,7 +910,7 @@
     }
     async function loadHistory(user){
         const state=document.getElementById('verifyState'),list=document.getElementById('verifyList');const {data,error}=await sb.from('verify_requests').select('request_code,service_name,lookup_value,amount,status,result_text,extra_details,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(50);
-        if(error){state.textContent='Could not load verification history. Refresh to retry.';return;}if(!data?.length){state.textContent='No verification requests yet.';return;}state.remove();list.innerHTML=data.map(v=>{let pdfPath='',slipNum='',slipKind='';try{const ex=JSON.parse(v.extra_details||'{}');pdfPath=String(ex.pdf_path||'');const ud=ex.user_data||{};slipNum=String(ud.nin||ud.bvn||v.lookup_value||'');const nm=String(ex.slip_type||'');slipKind=nm.toLowerCase().replace(/^(nin|bvn)\s+/,'')||'slip';}catch(e){}const fileName=(slipNum.replace(/[^\dA-Za-z]/g,'')+'_'+slipKind.replace(/[^\da-z]/g,'')+'.pdf')||'slip.pdf';const download=pdfPath?`<button class="v-btn v-btn-copy slip-download" type="button" data-slip-path="${esc(pdfPath)}"><i class="fa-solid fa-download" aria-hidden="true"></i> Slip</button>`:'';return `<article class="order-item" data-slip-file="${esc(fileName)}"><div><b>${esc(v.service_name)}</b><small class="tx-date">${esc(v.request_code||'—')} · ${date(v.created_at)} · ${esc(v.lookup_value||'')}</small></div><strong>${money(v.amount)}</strong><span class="order-status ${esc(v.status)}">${esc(v.status)}</span>${download}${v.status==='approved'&&v.result_text?`<pre class="verify-result">${esc(v.result_text)}</pre>`:''}</article>`;}).join('');
+        if(error){state.textContent='Could not load verification history. Refresh to retry.';return;}if(!data?.length){state.textContent='No verification requests yet.';return;}state.remove();list.innerHTML=data.map(v=>{let pdfPath='',slipNum='',slipKind='',providerRef='',providerState='',providerComment='';try{const ex=JSON.parse(v.extra_details||'{}');pdfPath=String(ex.pdf_path||'');const ud=ex.user_data||{};slipNum=String(ud.nin||ud.bvn||v.lookup_value||'');const nm=String(ex.slip_type||'');slipKind=nm.toLowerCase().replace(/^(nin|bvn)\s+/,'')||'slip';providerRef=String(ex.provider_reference||'');providerState=String(ex.provider_status||'');providerComment=String(ex.provider_comment||'');}catch(e){}const fileName=(slipNum.replace(/[^\dA-Za-z]/g,'')+'_'+slipKind.replace(/[^\da-z]/g,'')+'.pdf')||'slip.pdf';const download=pdfPath?`<button class="v-btn v-btn-copy slip-download" type="button" data-slip-path="${esc(pdfPath)}"><i class="fa-solid fa-download" aria-hidden="true"></i> Slip</button>`:'';const providerInfo=(v.status!=='approved'&&(providerRef||providerComment))?`<div class="request-note" style="margin:8px 0 0;flex-basis:100%">Provider reference: <b>${esc(providerRef||'—')}</b>${providerState?` · Status: ${esc(providerState)}`:''}${providerComment?`<br>${esc(providerComment)}`:''}</div>`:'';return `<article class="order-item" data-slip-file="${esc(fileName)}"><div><b>${esc(v.service_name)}</b><small class="tx-date">${esc(v.request_code||'—')} · ${date(v.created_at)} · ${esc(v.lookup_value||'')}</small></div><strong>${money(v.amount)}</strong><span class="order-status ${esc(v.status)}">${esc(v.status)}</span>${providerInfo}${download}${v.status==='approved'&&v.result_text?`<pre class="verify-result">${esc(v.result_text)}</pre>`:''}</article>`;}).join('');
         list.onclick=event=>{const btn=event.target.closest('[data-slip-path]');if(!btn||btn.disabled)return;event.preventDefault();btn.disabled=true;sb.storage.from('slips').createSignedUrl(btn.dataset.slipPath,300).then(({data:signed,error:signError})=>{btn.disabled=false;if(signError||!signed?.signedUrl){alert('Could not create the slip download link. Refresh and try again.');return;}const item=btn.closest('[data-slip-file]');const a=document.createElement('a');a.href=signed.signedUrl;a.download=item?item.dataset.slipFile:'slip.pdf';document.body.appendChild(a);a.click();a.remove();});};
     }
     async function loadPinOrders(user){
