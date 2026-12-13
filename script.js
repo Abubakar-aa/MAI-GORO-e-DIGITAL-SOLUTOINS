@@ -48,6 +48,7 @@
     const heroDescription = document.getElementById('hero-description');
     const heroSection = document.querySelector('.hero');
     const heroContentEl = document.querySelector('.hero-content');
+    const heroAction = document.getElementById('heroAction');
     const heroPauseBtn = document.getElementById('heroPause');
     const HERO_INTERVAL = 6000;
 
@@ -68,9 +69,11 @@
             description: 'We help individuals and businesses move forward with training, registration support and reliable solutions that simplify everyday work.'
         },
         {
-            eyebrow: 'Wide-format printing · Bold ideas · Clean finish',
-            title: 'Print big. Stand out.',
-            description: 'Turn your next idea into vivid banners and business graphics with Mai Goro wide-format printing in Kano.'
+            eyebrow: 'Campaign contracts · Corporate branding · School contracts',
+            title: 'Campaigns. Companies. Schools.',
+            description: 'Flags, T-shirts, p-caps, posters, billboard banners, car branding and bulk branded items for political campaigns, companies and schools, with nationwide delivery across Nigeria.',
+            cta: 'Explore contracts',
+            href: 'contracts.html'
         }
     ];
 
@@ -90,17 +93,23 @@
         const showHeroSlide = (contentIndex, animate) => {
             activeContentIndex = contentIndex;
             activeSlideIndex = HERO_CONTENT_SLIDE[contentIndex] ?? 0;
-            heroSection?.classList.toggle('printer-active', contentIndex === 3);
+            heroSection?.classList.toggle('contract-active', contentIndex === 3);
             heroSlides.forEach((slide, index) => {
                 const isActive = index === activeSlideIndex;
                 slide.classList.toggle('active', isActive);
             });
 
+            const content = heroContent[contentIndex] || heroContent[0];
+
             if (heroEyebrow && heroTitle && heroDescription) {
-                const content = heroContent[contentIndex] || heroContent[0];
                 heroEyebrow.textContent = content.eyebrow;
                 heroTitle.textContent = content.title;
                 heroDescription.textContent = content.description;
+            }
+
+            if (heroAction) {
+                heroAction.textContent = content.cta || 'Get Started';
+                heroAction.href = content.href || 'contact.html';
             }
 
             if (animate && heroContentEl) {
