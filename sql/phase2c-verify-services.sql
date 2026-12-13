@@ -140,7 +140,7 @@ insert into public.verify_services (code, category, name, description, badge, fi
 
   -- IPE & Validation Suite
   ('nin_ipe_clearance', 'ipe',  'NIN IPE Clearance (Tracking ID)','Clear In-Processing Error (IPE) to force generate stuck NIN from enrollment.', 'CLEARANCE',    'tracking_id',  4500),
-  ('nin_validation',    'ipe',  'NIN Validation & Bank Link',    'Re-validate NIN records with NIMC central database for banking & SIM unbarring.', 'VALIDATION', 'nin',          800),
+  ('nin_validation',    'ipe',  'NIN Validation & Bank Link',    'Re-validate NIN records with NIMC central database for banking & SIM unbarring.', 'VALIDATION', 'nin',         1000),
 
   -- CAC Corporate Services
   ('cac_business_name', 'cac',  'CAC Business Name Registration','Full business name reservation, document processing, and official certificate.','GOVT RECORD',  'cac',         18000),

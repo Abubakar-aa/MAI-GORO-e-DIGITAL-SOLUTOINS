@@ -49,7 +49,7 @@ values
   ('nin_by_phone_v3',      'nin', 'PHONE LOOKUP V3', 'Phone Number Search V3', 'NIN lookup using the registered phone number. Available for Improved Slip and Premium Slip only.', 'nin', 450,  true),
   ('nin_standard_slip',    'nin', 'SLIP',         'NIN Standard Slip',   'Print a standard NIN slip.', 'nin', 400,  true),
   ('nin_premium_slip',     'nin', 'SLIP',         'NIN Premium Slip',    'Print the premium NIN slip.', 'nin', 600,  true),
-  ('nin_validation',       'nin', 'VALIDATION',   'NIN Validation',      'Validate a NIN record and its status.', 'nin', 800,  true),
+  ('nin_validation',       'nin', 'VALIDATION',   'NIN Validation',      'Validate a NIN record and its status.', 'nin', 1000, true),
   ('nin_demographics',     'nin', 'SEARCH',       'Demographic Search',  'Search NIN records by name, date of birth and state.', 'nin', 1200, true),
   ('nin_modification',     'nin', 'MODIFICATION', 'NIN Modification',    'Request correction on NIN records.', 'nin', 5000, true),
   -- BVN additions
@@ -75,6 +75,9 @@ on conflict (code) do update
       badge    = excluded.badge,
       active   = true;
 -- existing rows keep their own name/description/price (DB is the price authority)
+
+-- NIN Validation's customer-facing price is explicitly set to ₦1,000.
+update public.verify_services set price = 1000 where code = 'nin_validation';
 
 -- Sanity check after running:
 -- select code, category, badge, price, active from public.verify_services order by category, code;

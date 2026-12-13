@@ -90,6 +90,37 @@
            border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;
            vertical-align:-3px;margin-right:6px}
   @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ── Sales chart ── */
+  .sales-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .sales-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+  .sales-kpi{background:#f8fafc;border:1px solid var(--border);border-radius:11px;padding:14px 16px}
+  .sales-kpi span{display:block;font-size:10.5px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .sales-kpi strong{display:block;font-size:20px;line-height:1.2;color:var(--navy);font-weight:700;word-break:break-word}
+  .sales-ranges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .sales-ranges .chip{padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:#fff;
+                      font-family:inherit;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;transition:all .2s}
+  .sales-ranges .chip.active{background:var(--blue);border-color:var(--blue);color:#fff}
+  .sales-chart-wrap{position:relative;height:320px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px}
+  .sales-chart-wrap canvas{width:100%!important;height:100%!important}
+  .sales-empty{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;
+               font-size:13px;color:var(--muted);background:rgba(255,255,255,.92);border-radius:12px}
+  .sales-empty[hidden]{display:none}
+  .sales-state{font-size:12.5px;color:var(--muted);margin-top:10px;min-height:18px}
+  .sales-state.error{color:var(--danger)}
+  .sales-top-item{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--border)}
+  .sales-top-item:last-child{border-bottom:0}
+  .sales-top-rank{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+                  background:#eff6ff;color:var(--blue);font-size:12px;font-weight:700;flex:none}
+  .sales-top-main{flex:1;min-width:0}
+  .sales-top-main b{display:block;font-size:13.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sales-top-main small{font-size:11.5px;color:var(--muted)}
+  .sales-top-bar{height:6px;background:#eef2ff;border-radius:999px;margin-top:6px;overflow:hidden}
+  .sales-top-bar span{display:block;height:100%;background:var(--blue);border-radius:999px}
+  .sales-top-amount{font-size:13.5px;font-weight:700;color:var(--navy);white-space:nowrap}
+  @media(max-width:720px){.sales-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-chart-wrap{height:280px}}
+  @media(max-width:480px){.sales-kpi{padding:12px}.sales-kpi strong{font-size:17px}
+    .sales-chart-wrap{height:240px;padding:8px}.sales-top-amount{font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -104,7 +135,8 @@
 
 <main>
   <div class="tabs">
-    <button class="tab active" data-tab="slides">📢 Opportunity Slides</button>
+    <button class="tab active" data-tab="sales">📈 Sales</button>
+    <button class="tab" data-tab="slides">📢 Opportunity Slides</button>
     <button class="tab" data-tab="activities">📋 Daily Activities</button>
     <button class="tab" data-tab="messages">✉️ Contact Messages</button>
     <a class="tab" href="pin-orders.html" style="text-decoration:none">🎫 Pin Orders</a>
@@ -115,8 +147,47 @@
     <a class="tab" href="files.html" style="text-decoration:none">📁 File Storage</a>
   </div>
 
+  <!-- ══════════ SALES PANEL ══════════ -->
+  <section class="panel active" id="panel-sales">
+    <div class="card">
+      <div class="sales-head">
+        <div>
+          <h2>Sales overview</h2>
+          <p class="hint" style="margin-bottom:0;">Completed service purchases paid from customer wallets. Pulled live from Supabase.</p>
+        </div>
+        <button class="btn btn-green" id="refreshSalesBtn" style="padding:8px 16px;font-size:13px;">🔄 Refresh</button>
+      </div>
+
+      <div class="sales-kpis">
+        <div class="sales-kpi"><span>Total sales</span><strong id="salesTotal">₦0</strong></div>
+        <div class="sales-kpi"><span>Orders</span><strong id="salesOrders">0</strong></div>
+        <div class="sales-kpi"><span>Average order</span><strong id="salesAverage">₦0</strong></div>
+        <div class="sales-kpi"><span>Today</span><strong id="salesToday">₦0</strong></div>
+      </div>
+
+      <div class="sales-ranges" id="salesRanges">
+        <button class="chip active" data-days="7">7 days</button>
+        <button class="chip" data-days="30">30 days</button>
+        <button class="chip" data-days="90">90 days</button>
+        <button class="chip" data-days="365">12 months</button>
+      </div>
+
+      <div class="sales-chart-wrap">
+        <canvas id="salesChart" aria-label="Sales chart" role="img"></canvas>
+        <div class="sales-empty" id="salesEmpty" hidden>No completed sales in this period yet.</div>
+      </div>
+      <div class="sales-state" id="salesState"></div>
+    </div>
+
+    <div class="card">
+      <h2>Top services</h2>
+      <p class="hint">Best-selling services in the selected period.</p>
+      <div id="salesTop"><p class="empty">Loading…</p></div>
+    </div>
+  </section>
+
   <!-- ══════════ SLIDES PANEL ══════════ -->
-  <section class="panel active" id="panel-slides">
+  <section class="panel" id="panel-slides">
     <div class="card">
       <h2>Add New Slide</h2>
       <p class="hint">Upload a flyer image and give it a title. It will appear immediately in the "Current Opportunities" slider on your homepage.</p>
@@ -198,6 +269,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 /* ═══ Auth guard ═══
    The panel is hosted statically (Netlify), so the session comes from
@@ -234,6 +306,7 @@ async function guard() {
         loadSlides();
         loadActivities();
         loadContactMessages();
+        loadSales();
         return;
       }
       document.querySelector('main').innerHTML = restrictedNotice(user.email);
@@ -286,6 +359,7 @@ document.querySelectorAll('.tab').forEach(tab => {
     tab.classList.add('active');
     document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
     if (tab.dataset.tab === 'messages') loadContactMessages();
+    if (tab.dataset.tab === 'sales' && !salesLoaded && !salesLoading) loadSales();
   });
 });
 
@@ -496,6 +570,269 @@ async function deleteContactMsg(id, btn) {
 }
 
 document.getElementById('refreshMsgsBtn')?.addEventListener('click', loadContactMessages);
+
+/* ══════════ SALES CHART ══════════
+   Revenue comes from wallet_transactions rows where type='service' and
+   status='completed'. Amounts are stored positive, so summing them gives
+   the money customers spent on services. */
+let salesChart = null;
+let salesRangeDays = 7;
+let salesLoaded = false;
+let salesLoading = false;
+let salesReloadQueued = false;
+
+const SALES_NAMES = {
+  waec: 'WAEC PIN',
+  neco: 'NECO PIN',
+  nabteb: 'NABTEB PIN',
+  nbais: 'NBAIS PIN',
+  jamb: 'JAMB PIN',
+  nin_slip: 'NIN slip',
+  nin_premium_slip: 'NIN Premium slip',
+  nin_standard_slip: 'NIN Standard slip',
+  vnin_slip: 'VNIN slip',
+  bvn_premium_slip: 'BVN Premium slip',
+  bvn_standard_slip: 'BVN Standard slip',
+  cac_business_name: 'C.A.C Business Name',
+  cac_company_ltd: 'C.A.C Company Ltd',
+  cac_organization_registration: 'C.A.C Organization',
+  ipe_clearance: 'IPE Clearance',
+  ipe_modification: 'MOD IPE Clearance',
+  nin_ipe_clearance: 'Personalization'
+};
+const salesPretty = code => {
+  const key = String(code || '').trim().toLowerCase();
+  return SALES_NAMES[key] || String(code || 'Other')
+    .replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+};
+const salesNaira = n => '₦' + Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 });
+const salesCompact = n => {
+  const v = Number(n || 0);
+  if (v >= 1000000) return '₦' + (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'm';
+  if (v >= 1000) return '₦' + (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  return '₦' + v;
+};
+const salesDayKey = value => {
+  const d = new Date(value);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+const salesMonthKey = value => {
+  const d = new Date(value);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+};
+
+async function fetchSalesRows(days) {
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  if (days === 365) since.setMonth(since.getMonth() - 11, 1);
+  else since.setDate(since.getDate() - (days - 1));
+  const sinceISO = since.toISOString();
+  const rows = [];
+  const chunk = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await sb.from('wallet_transactions')
+      .select('id, amount, service_code, description, created_at')
+      .eq('type', 'service')
+      .eq('status', 'completed')
+      .gte('created_at', sinceISO)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + chunk - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < chunk) break;
+    from += chunk;
+    if (from > 50000) break;
+  }
+  return rows;
+}
+
+function buildSalesSeries(rows, days) {
+  const monthly = days === 365;
+  const now = new Date();
+  const buckets = new Map();
+  const keys = [];
+  if (monthly) {
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = salesMonthKey(d);
+      keys.push(key);
+      buckets.set(key, { label: d.toLocaleDateString('en-NG', { month: 'short', year: '2-digit' }), total: 0, count: 0 });
+    }
+  } else {
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = salesDayKey(d);
+      keys.push(key);
+      buckets.set(key, { label: d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }), total: 0, count: 0 });
+    }
+  }
+  for (const row of rows) {
+    const key = monthly ? salesMonthKey(row.created_at) : salesDayKey(row.created_at);
+    const bucket = buckets.get(key);
+    if (!bucket) continue;
+    bucket.total += Number(row.amount) || 0;
+    bucket.count += 1;
+  }
+  const list = keys.map(key => buckets.get(key));
+  return {
+    labels: list.map(item => item.label),
+    values: list.map(item => item.total),
+    total: list.reduce((sum, item) => sum + item.total, 0),
+    orders: list.reduce((sum, item) => sum + item.count, 0)
+  };
+}
+
+function buildTopServices(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    const code = row.service_code || 'other';
+    const item = map.get(code) || { code, name: salesPretty(code), total: 0, count: 0 };
+    item.total += Number(row.amount) || 0;
+    item.count += 1;
+    map.set(code, item);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total).slice(0, 6);
+}
+
+function renderSalesTop(rows) {
+  const box = document.getElementById('salesTop');
+  if (!rows.length) {
+    box.innerHTML = '<p class="empty">No sales in this period yet.</p>';
+    return;
+  }
+  const top = buildTopServices(rows);
+  const highest = top[0]?.total || 1;
+  box.innerHTML = top.map((item, index) => `
+    <div class="sales-top-item">
+      <div class="sales-top-rank">${index + 1}</div>
+      <div class="sales-top-main">
+        <b>${escapeHtml(item.name)}</b>
+        <small>${item.count} order${item.count === 1 ? '' : 's'}</small>
+        <div class="sales-top-bar"><span style="width:${Math.max(4, Math.round((item.total / highest) * 100))}%"></span></div>
+      </div>
+      <div class="sales-top-amount">${salesNaira(item.total)}</div>
+    </div>`).join('');
+}
+
+function renderSales(rows, days) {
+  const series = buildSalesSeries(rows, days);
+  document.getElementById('salesTotal').textContent = salesNaira(series.total);
+  document.getElementById('salesOrders').textContent = series.orders.toLocaleString();
+  document.getElementById('salesAverage').textContent = salesNaira(series.orders ? series.total / series.orders : 0);
+  const todayKey = salesDayKey(new Date());
+  const todayTotal = rows.reduce((sum, row) => salesDayKey(row.created_at) === todayKey ? sum + (Number(row.amount) || 0) : sum, 0);
+  document.getElementById('salesToday').textContent = salesNaira(todayTotal);
+  renderSalesTop(rows);
+
+  const canvas = document.getElementById('salesChart');
+  const empty = document.getElementById('salesEmpty');
+  const hasSales = series.total > 0;
+  if (salesChart) { salesChart.destroy(); salesChart = null; }
+  empty.hidden = hasSales;
+  canvas.style.display = hasSales ? '' : 'none';
+  if (!hasSales) return;
+
+  if (typeof Chart === 'undefined') {
+    const state = document.getElementById('salesState');
+    state.className = 'sales-state error';
+    state.textContent = 'The chart library did not load. Check your internet connection and refresh.';
+    return;
+  }
+
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, ctx.canvas.height || 320);
+  gradient.addColorStop(0, 'rgba(37, 99, 235, .28)');
+  gradient.addColorStop(1, 'rgba(37, 99, 235, .02)');
+
+  Chart.defaults.font.family = "'Poppins', sans-serif";
+  salesChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: series.labels,
+      datasets: [{
+        label: 'Service sales',
+        data: series.values,
+        borderColor: '#2563eb',
+        backgroundColor: gradient,
+        fill: true,
+        tension: .35,
+        borderWidth: 3,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        pointHoverBackgroundColor: '#2563eb',
+        pointHoverBorderColor: '#fff',
+        pointHoverBorderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#152a63',
+          padding: 12,
+          cornerRadius: 8,
+          callbacks: {
+            label: item => 'Sales: ' + salesNaira(item.parsed.y)
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, color: '#6b7280', font: { size: 11 } }
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: 'rgba(21, 42, 99, .07)' },
+          ticks: { color: '#6b7280', font: { size: 11 }, callback: value => salesCompact(value) }
+        }
+      }
+    }
+  });
+}
+
+async function loadSales() {
+  if (salesLoading) { salesReloadQueued = true; return; }
+  salesLoading = true;
+  const state = document.getElementById('salesState');
+  const btn = document.getElementById('refreshSalesBtn');
+  state.className = 'sales-state';
+  state.textContent = 'Loading sales…';
+  if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
+  try {
+    const rows = await fetchSalesRows(salesRangeDays);
+    renderSales(rows, salesRangeDays);
+    salesLoaded = true;
+    if (state.className !== 'sales-state error') {
+      state.textContent = rows.length ? '' : 'No completed sales in this period yet.';
+    }
+  } catch (err) {
+    state.className = 'sales-state error';
+    const message = err?.message || String(err);
+    state.textContent = /does not exist|Could not find the table/i.test(message)
+      ? 'The wallet_transactions table is not ready. Run sql/phase3-wallet-api.sql in Supabase, then refresh.'
+      : 'Could not load sales: ' + message;
+    document.getElementById('salesTop').innerHTML = '<p class="empty">Could not load top services.</p>';
+  } finally {
+    salesLoading = false;
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 Refresh'; }
+    if (salesReloadQueued) { salesReloadQueued = false; loadSales(); }
+  }
+}
+
+document.getElementById('salesRanges')?.addEventListener('click', event => {
+  const chip = event.target.closest('.chip');
+  if (!chip) return;
+  salesRangeDays = Number(chip.dataset.days) || 7;
+  document.querySelectorAll('#salesRanges .chip').forEach(item => item.classList.toggle('active', item === chip));
+  loadSales();
+});
+document.getElementById('refreshSalesBtn')?.addEventListener('click', loadSales);
 
 /* ═══ Safety: escape user text before putting it in HTML ═══ */
 function escapeHtml(str) {

@@ -340,7 +340,7 @@ insert into public.verify_services (code, category, name, description, badge, fi
   ('nin_by_phone_v3',       'nin',  'Phone Number Search V3','NIN lookup using the registered phone number. Available for Improved Slip and Premium Slip only.',          'LOOKUP V3',    'phone',        450, true),
   ('nin_standard_slip',     'nin',  'NIN Standard Slip',     'Print a standard NIN slip.',                                                                                'INSTANT SLIP', 'nin',          400, true),
   ('nin_premium_slip',      'nin',  'NIN Premium Slip',      'Print the premium NIN slip.',                                                                                 'PREMIUM CARD','nin',          600, true),
-  ('nin_validation',        'nin',  'NIN Validation',        'Validate a NIN record and its status.',                                                                       'VALIDATION',   'nin',          800, true),
+  ('nin_validation',        'nin',  'NIN Validation',        'Validate a NIN record and its status.',                                                                       'VALIDATION',   'nin',         1000, true),
   ('nin_demographics',      'nin',  'Demographic Search',    'Search NIN records by name, date of birth and state.',                                                       'ADVANCED',     'demographics', 1200, true),
   ('nin_modification',      'nin',  'NIN Modification',      'Request correction on NIN records.',                                                                         'ASSISTANCE',   'nin',         5000, true),
   -- BVN
@@ -361,6 +361,8 @@ on conflict (code) do update set
   badge       = excluded.badge,
   field_kind  = excluded.field_kind,
   active      = excluded.active;
+
+update public.verify_services set price = 1000 where code = 'nin_validation';
 
 -- Remove the exam services that duplicated the PIN shop (one product per
 -- exam now, sold through pin_products — e.g. NECO Token at ₦2,500) and the

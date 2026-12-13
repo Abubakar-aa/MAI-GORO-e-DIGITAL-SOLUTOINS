@@ -230,8 +230,8 @@ const TEMPLATES: Record<string, SlipTemplate> = {
       { key: "verification_date", x: 357.2, y: 266.2, size: 8, fmt: "dmy" },
       { key: "bvn", x: 242.0, y: 298.3, size: 18, fmt: "bvn_spaced" },
     ],
-    // Center the portrait beneath the thumb icon and clear its old left slot.
-    photo: [313.5, 198.0, 351.5, 248.0],
+    // The template's gray placeholder (left of the names) is the photo slot.
+    photo: [180.0, 204.0, 231.0, 273.5],
     clearPhoto: [180.0, 204.0, 231.0, 273.5],
   },
 };

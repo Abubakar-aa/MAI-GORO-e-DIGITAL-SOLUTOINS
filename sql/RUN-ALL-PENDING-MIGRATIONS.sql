@@ -10,6 +10,10 @@
 --    3. slip shop + modification menu + C.A.C prices  (embedded sections)
 --    4. sql/phase10-slip-instant.sql        (instant slip generation:
 --       wallet-charge function, private slips bucket, ₦200 prices)
+--    5. phases 11–15                         (slip templates, PIN code pool,
+--       codes-only availability, single PIN delete)
+--    6. sql/phase16-avatars.sql              (profile picture bucket)
+--    7. sql/phase17-admin-files.sql          (admin-only important file storage)
 --
 --  Every statement is idempotent — running it twice changes nothing the
 --  second time (prices are re-applied, nothing else changes). It does not
@@ -542,7 +546,7 @@ insert into public.verify_services (code, category, name, description, badge, fi
   ('nin_by_phone_v3',       'nin',  'Phone Number Search V3','NIN lookup using the registered phone number. Available for Improved Slip and Premium Slip only.',          'LOOKUP V3',    'phone',        450, true),
   ('nin_standard_slip',     'nin',  'NIN Standard Slip',     'Print a standard NIN slip.',                                                                                'INSTANT SLIP', 'nin',          400, true),
   ('nin_premium_slip',      'nin',  'NIN Premium Slip',      'Print the premium NIN slip.',                                                                                 'PREMIUM CARD','nin',          600, true),
-  ('nin_validation',        'nin',  'NIN Validation',        'Validate a NIN record and its status.',                                                                       'VALIDATION',   'nin',          800, true),
+  ('nin_validation',        'nin',  'NIN Validation',        'Validate a NIN record and its status.',                                                                       'VALIDATION',   'nin',         1000, true),
   ('nin_demographics',      'nin',  'Demographic Search',    'Search NIN records by name, date of birth and state.',                                                       'ADVANCED',     'demographics', 1200, true),
   ('nin_modification',      'nin',  'NIN Modification',      'Request correction on NIN records.',                                                                         'ASSISTANCE',   'nin',         5000, true),
   -- BVN
@@ -563,6 +567,9 @@ on conflict (code) do update set
   badge       = excluded.badge,
   field_kind  = excluded.field_kind,
   active      = excluded.active;
+
+-- Keep the live customer price in sync for existing catalog rows too.
+update public.verify_services set price = 1000 where code = 'nin_validation';
 
 -- Remove the exam services that duplicated the PIN shop (one product per
 -- exam now, sold through pin_products — e.g. NECO Token at ₦2,500) and the
@@ -1385,4 +1392,158 @@ end;
 $$;
 revoke all on function public.delete_pin_code(uuid) from public, anon;
 grant execute on function public.delete_pin_code(uuid) to authenticated;
+
+-- ═══ Phase 16 · Profile pictures (avatars) ══════════════════════
+-- Public bucket: the photo is displayed in the portal, so a public URL is
+-- fine. Only images up to 2MB are accepted.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 2097152,
+        array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public = true,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Customers may add a photo only inside their own folder: <their user id>/…
+drop policy if exists "avatars insert own folder" on storage.objects;
+create policy "avatars insert own folder"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Replacing a photo writes inside the same folder, so allow update there.
+drop policy if exists "avatars update own folder" on storage.objects;
+create policy "avatars update own folder"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Removing a photo deletes the stored file.
+drop policy if exists "avatars delete own folder" on storage.objects;
+create policy "avatars delete own folder"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Public read (the bucket is public; this also lets signed-in pages list it).
+drop policy if exists "avatars public read" on storage.objects;
+create policy "avatars public read"
+  on storage.objects for select
+  using (bucket_id = 'avatars');
+
+-- Confirmation query — should return one row with public = true:
+select id, name, public from storage.buckets where id = 'avatars';
+
+
+-- ===== FROM phase17-admin-files.sql =====
+
+-- ═══════════════════════════════════════════════════════════════════════════
+--  MAI GORO — Phase 17: Important file storage (admin only)
+-- ═══════════════════════════════════════════════════════════════════════════
+--  HOW TO RUN:
+--   1. Supabase Dashboard → SQL Editor → paste this ENTIRE file → Run.
+--   2. Open the admin panel → File Storage → upload a file.
+--
+--  What this creates:
+--   • A PRIVATE storage bucket named `admin-files` (50MB per file, any type).
+--   • A public.admin_files table that stores the title, category, notes,
+--     original file name, size, and who uploaded it.
+--   • RLS rules so ONLY administrators (public.is_admin()) can read, upload,
+--     download, or delete these files.
+--
+--  Safe to run more than once. It does not touch wallets, orders, or balances.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- ─── 1. Private storage bucket ─────────────────────────────────────────────
+-- public = false: files are NOT reachable by URL. The admin page creates a
+-- short-lived signed link each time somebody clicks Download.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('admin-files', 'admin-files', false, 52428800, null)
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = null;
+
+-- ─── 2. File metadata table ────────────────────────────────────────────────
+create table if not exists public.admin_files (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  storage_path text not null unique,
+  file_name text not null,
+  mime_type text,
+  size_bytes bigint,
+  category text not null default 'general',
+  notes text,
+  uploaded_by uuid references auth.users(id) on delete set null,
+  uploaded_by_email text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists admin_files_created_idx
+  on public.admin_files (created_at desc);
+
+create index if not exists admin_files_category_idx
+  on public.admin_files (category);
+
+alter table public.admin_files enable row level security;
+
+-- ─── 3. Table policies: administrators only ────────────────────────────────
+drop policy if exists "admins read admin files" on public.admin_files;
+create policy "admins read admin files"
+  on public.admin_files for select
+  using (public.is_admin());
+
+drop policy if exists "admins insert admin files" on public.admin_files;
+create policy "admins insert admin files"
+  on public.admin_files for insert
+  with check (public.is_admin());
+
+drop policy if exists "admins update admin files" on public.admin_files;
+create policy "admins update admin files"
+  on public.admin_files for update
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "admins delete admin files" on public.admin_files;
+create policy "admins delete admin files"
+  on public.admin_files for delete
+  using (public.is_admin());
+
+-- ─── 4. Storage policies: administrators only ──────────────────────────────
+drop policy if exists "admin files read" on storage.objects;
+create policy "admin files read"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'admin-files' and public.is_admin());
+
+drop policy if exists "admin files insert" on storage.objects;
+create policy "admin files insert"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'admin-files' and public.is_admin());
+
+drop policy if exists "admin files update" on storage.objects;
+create policy "admin files update"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'admin-files' and public.is_admin())
+  with check (bucket_id = 'admin-files' and public.is_admin());
+
+drop policy if exists "admin files delete" on storage.objects;
+create policy "admin files delete"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'admin-files' and public.is_admin());
+
+-- ─── 5. Confirmation ───────────────────────────────────────────────────────
+-- Should return one row with public = false:
+select id, name, public, file_size_limit
+from storage.buckets
+where id = 'admin-files';
 

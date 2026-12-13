@@ -86,7 +86,7 @@ function makePdf(image: Uint8Array, slipCode: string, ocrBFontBytes?: Uint8Array
     nin_regular_slip:{file:"sample_1.jpg",fields:[["last_name",103.5,74.5,8,"OCR-B"],["given_names",103.5,97.2,8,"OCR-B"],["dob",103.5,119.9,8,"OCR-B"],["nin_spaced",72.3,161.1,22,"OCR-B"]],qr:[205.5,51.8,68.1]},
     vnin_slip:{file:"sample_4.jpg",fields:[["full_name",213.3,272.6,15],["dob",75.1,277.2,6]]},
     bvn_standard_slip:{file:"sample_3.jpg",fields:[["verified_at",428.2,108.5,10],["bvn",343.2,151,10],["first_name",343.2,186.6,10],["last_name",343.2,203.1,10],["middle_name",343.2,220.1,10],["phone_number",343.2,236.1,10],["dob",343.4,273.2,10],["gender",343.2,290.1,10],["address",343.2,358.1,10]]},
-    bvn_premium_slip:{file:"bvn_premium.jpg",fields:[["last_name",247.8,218.3,7],["given_names",247.8,242.4,7],["dob",247.8,267.1,8],["gender",314.6,265.9,8],["verification_date",357.2,266.2,8],["bvn_spaced",242.0,298.3,18]],photoSlot:[313.5,198,351.5,248],clearPhoto:[180,204,231,273.5]},
+    bvn_premium_slip:{file:"bvn_premium.jpg",fields:[["last_name",247.8,218.3,7],["given_names",247.8,242.4,7],["dob",247.8,267.1,8],["gender",314.6,265.9,8],["verification_date",357.2,266.2,8],["bvn_spaced",242.0,298.3,18]],photoSlot:[180,204,231,273.5],clearPhoto:[180,204,231,273.5]},
   };
   const config=configs[slipCode]; if(!config)throw new Error("Unsupported slip template");
   const draw=["q 595.3 0 0 841.89 0 0 cm /ImBg Do Q"];
