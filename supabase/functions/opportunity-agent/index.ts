@@ -16,6 +16,9 @@
 //   AI_BASE_URL       Optional. Defaults to https://api.openai.com/v1
 //   AI_MODEL          Optional. Defaults to gpt-4o-mini
 //   AI_JSON_MODE      Optional. Set to "off" if your provider rejects JSON mode.
+//   TELEGRAM_BOT_TOKEN Optional. Telegram bot token for new-opportunity alerts.
+//   TELEGRAM_CHAT_ID   Optional. Your Telegram chat ID.
+//   ADMIN_PANEL_URL    Optional. Defaults to the live admin panel URL.
 //
 // Setup: see README.md in this folder.
 
@@ -39,8 +42,10 @@ const AUTO_APPROVE_CONFIDENCE = 0.85;
 // The slides table has always required image_url. Use the site's own neutral
 // opportunity artwork when an official page does not expose a usable image.
 const DEFAULT_IMAGE_URL = 'https://maigoro.com.ng/img/oppor.png';
+const DEFAULT_ADMIN_URL = 'https://maigoro.com.ng/mai-goro-admin-panel/admin/index.html';
 const FETCH_TIMEOUT_MS = 20000;
 const FETCH_ATTEMPTS = 2;
+const TELEGRAM_TIMEOUT_MS = 15000;
 // Safety budget: finish before the Edge Function wall-clock limit. Sources not
 // reached are picked up by the next scheduled run.
 const MAX_RUN_MS = 100000;
@@ -709,6 +714,43 @@ async function authorize(req, supabase, cronSecret) {
   return { ok: true, mode: 'admin', label: data.user.email };
 }
 
+function telegramMessage(items) {
+  const lines = items.slice(0, 10).map((item, index) => {
+    const parts = [`${index + 1}. ${cleanText(item.title, 160)}`];
+    if (item.organization) parts.push(`   ${cleanText(item.organization, 120)}`);
+    parts.push(`   Source: ${cleanText(item.source, 80)}`);
+    parts.push(`   Deadline: ${item.deadline || 'Check official source'}`);
+    parts.push(`   ${item.autoApproved ? 'Auto-approved' : 'Waiting for review'}`);
+    return parts.join('\n');
+  });
+  const more = items.length > 10 ? `\n\n...and ${items.length - 10} more.` : '';
+  const adminUrl = env('ADMIN_PANEL_URL') || DEFAULT_ADMIN_URL;
+  return `🆕 New opportunity found\n\n${lines.join('\n\n')}${more}\n\nReview here:\n${adminUrl}`.slice(0, 4000);
+}
+
+async function notifyTelegram(items) {
+  const token = env('TELEGRAM_BOT_TOKEN');
+  const chatId = env('TELEGRAM_CHAT_ID');
+  if (!items.length) return { status: 'skipped', reason: 'no-new-items' };
+  if (!token || !chatId) return { status: 'skipped', reason: 'not-configured' };
+
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: telegramMessage(items),
+      disable_web_page_preview: true,
+    }),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const detail = (await res.text()).slice(0, 300);
+    throw new Error(`Telegram request failed (HTTP ${res.status}): ${detail}`);
+  }
+  return { status: 'sent' };
+}
+
 const supabase = createClient(
   env('SUPABASE_URL'),
   env('SUPABASE_SERVICE_ROLE_KEY'),
@@ -746,6 +788,7 @@ Deno.serve(async (req) => {
 
   let runId = null;
   const details = [];
+  const newItems = [];
   let fatalError = null;
   let sourcesChecked = 0;
   let itemsFound = 0;
@@ -830,8 +873,16 @@ Deno.serve(async (req) => {
             continue;
           }
           const saved = await saveOpportunity(item, source, page, runId);
-          if (saved.status === 'inserted') sourceInserted += 1;
-          else if (saved.status === 'updated') sourceUpdated += 1;
+          if (saved.status === 'inserted') {
+            sourceInserted += 1;
+            newItems.push({
+              title: item.title,
+              organization: item.organization,
+              deadline: item.deadline,
+              source: source.name,
+              autoApproved: saved.autoApproved === true,
+            });
+          } else if (saved.status === 'updated') sourceUpdated += 1;
           else sourceSkipped += 1;
         }
 
@@ -889,8 +940,18 @@ Deno.serve(async (req) => {
       .eq('id', runId);
   }
 
+  let notification = { status: 'skipped' };
+  if (newItems.length) {
+    try {
+      notification = await notifyTelegram(newItems);
+    } catch (error) {
+      notification = { status: 'failed' };
+      console.error('Telegram notification failed:', error?.message || error);
+    }
+  }
+
   if (fatalError) {
-    return json({ ok: false, run_id: runId, error: fatalError }, 500);
+    return json({ ok: false, run_id: runId, error: fatalError, notification: notification.status }, 500);
   }
 
   return json({
@@ -902,6 +963,7 @@ Deno.serve(async (req) => {
     updated,
     skipped,
     errors,
+    notification: notification.status,
     details,
   });
 });

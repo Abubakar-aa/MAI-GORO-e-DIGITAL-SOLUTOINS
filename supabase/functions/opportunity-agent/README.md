@@ -43,6 +43,9 @@ and add:
 | `AI_BASE_URL` | No | `https://api.openai.com/v1` | OpenAI-compatible base URL. |
 | `AI_MODEL` | No | `gpt-4o-mini` | Model name. |
 | `AI_JSON_MODE` | No | `off` | Set to `off` only if your provider rejects JSON mode. |
+| `TELEGRAM_BOT_TOKEN` | No | `123456:ABC...` | Telegram bot token for new-opportunity alerts. |
+| `TELEGRAM_CHAT_ID` | No | `123456789` | Your Telegram chat ID. |
+| `ADMIN_PANEL_URL` | No | `https://maigoro.com.ng/...` | Link included in alerts. |
 
 Examples:
 
@@ -119,6 +122,64 @@ results, mark only the safest official sources as trusted.
 
 ---
 
+## 6. Optional — Telegram alerts
+
+The worker can send you a Telegram message whenever it inserts a new opportunity. The alert
+includes the title, source, deadline and a link to the admin review queue.
+
+### Create the bot
+
+1. Open Telegram and search for **@BotFather**.
+2. Send `/newbot`.
+3. Choose a name and a username (for example `MaiGoroOpportunityBot`).
+4. Copy the **bot token** BotFather gives you.
+5. Open your new bot's chat and send it any message, such as `hello`.
+
+### Get your chat ID
+
+Open this URL in a browser, replacing `<TOKEN>` with your bot token:
+
+```text
+https://api.telegram.org/bot<TOKEN>/getUpdates
+```
+
+Find `"chat":{"id":...}`. That number is your **chat ID**. If the result is empty, send
+another message to the bot and refresh the page.
+
+### Add the Supabase secrets
+
+In **Supabase → Project Settings → Edge Functions → Secrets**, add:
+
+```text
+TELEGRAM_BOT_TOKEN = your bot token
+TELEGRAM_CHAT_ID   = your chat ID
+```
+
+Redeploy the `opportunity-agent` function after adding them.
+
+### Test it
+
+You can test Telegram directly in PowerShell:
+
+```powershell
+$token = "YOUR_BOT_TOKEN"
+$chat = "YOUR_CHAT_ID"
+Invoke-RestMethod -Method Post `
+  -Uri "https://api.telegram.org/bot$token/sendMessage" `
+  -Body @{ chat_id = $chat; text = "MAI GORO test alert" }
+```
+
+Then run the agent with `force` and at least one new item. The JSON response will include:
+
+```json
+"notification": "sent"
+```
+
+If it says `"skipped"`, the secrets are missing. If it says `"failed"`, the token or chat ID
+is wrong, or you have not started a chat with the bot.
+
+---
+
 ## How the safety rules work
 
 - AI-found items are `pending` by default and hidden by the public policy.
@@ -154,6 +215,8 @@ results, mark only the safest official sources as trusted.
 | `Source page had too little readable text` | Use a specific opportunities/news page or an RSS feed. |
 | `null value in column "image_url"` | The worker now uses the site's neutral opportunity image when a source has no image. Redeploy the function. |
 | `Signal timed out` for one source | The worker retries once with a longer timeout. If it keeps happening, replace the source with a lighter news or RSS page. |
+| `"notification":"skipped"` | Add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in Supabase Secrets, then redeploy. |
+| `"notification":"failed"` | Check the bot token, the chat ID, and that you sent the bot a message first. |
 | The AI finds nothing | Try a source page that lists current opportunities, not just a homepage. |
 | An item looks wrong | Reject it in the review queue. The AI will not re-add a rejected item. |
 
