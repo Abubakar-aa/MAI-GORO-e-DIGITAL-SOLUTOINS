@@ -50,11 +50,13 @@
   .form-grid .full{grid-column:1 / -1}
   @media(max-width:640px){.form-grid{grid-template-columns:1fr}}
   label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
-  input,textarea{width:100%;padding:11px 13px;border:1px solid var(--border);
+  input,textarea,select{width:100%;padding:11px 13px;border:1px solid var(--border);
        border-radius:9px;font-size:14px;font-family:inherit;transition:border .2s, box-shadow .2s}
-  input:focus,textarea:focus{outline:none;border-color:var(--blue);
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue);
        box-shadow:0 0 0 3px rgba(37,99,235,.15)}
   textarea{resize:vertical;min-height:80px}
+  .check-label{display:flex;align-items:center;gap:10px;cursor:pointer}
+  .check-label input{width:18px;height:18px;flex:0 0 auto}
   .btn{border:none;border-radius:9px;padding:12px 22px;font-size:14px;font-weight:600;
        font-family:inherit;cursor:pointer;transition:all .2s}
   .btn:disabled{opacity:.6;cursor:not-allowed}
@@ -136,7 +138,7 @@
 <main>
   <div class="tabs">
     <button class="tab active" data-tab="sales">📈 Sales</button>
-    <button class="tab" data-tab="slides">📢 Opportunity Slides</button>
+    <button class="tab" data-tab="slides">📢 Opportunities</button>
     <button class="tab" data-tab="activities">📋 Daily Activities</button>
     <button class="tab" data-tab="messages">✉️ Contact Messages</button>
     <a class="tab" href="pin-orders.html" style="text-decoration:none">🎫 Pin Orders</a>
@@ -189,33 +191,118 @@
   <!-- ══════════ SLIDES PANEL ══════════ -->
   <section class="panel" id="panel-slides">
     <div class="card">
-      <h2>Add New Slide</h2>
-      <p class="hint">Upload a flyer image and give it a title. It will appear immediately in the "Current Opportunities" slider on your homepage.</p>
+      <h2>Publish an Opportunity</h2>
+      <p class="hint">Add the key details people need before applying. Run <code>sql/phase19-opportunities.sql</code> and <code>sql/phase20-ai-opportunities.sql</code> once before publishing structured opportunities.</p>
       <div class="form-grid">
         <div>
-          <label for="slideTitle">Slide Title *</label>
+          <label for="slideTitle">Opportunity title *</label>
           <input type="text" id="slideTitle" placeholder="e.g. FG Nigeria AI Skills Initiative">
         </div>
         <div>
-          <label for="slideLink">Link (optional)</label>
-          <input type="url" id="slideLink" placeholder="https://…">
+          <label for="slideCategory">Category *</label>
+          <select id="slideCategory">
+            <option value="Scholarship">Scholarship</option><option value="Grant">Grant</option><option value="Training">Training</option><option value="Job">Job</option><option value="Government application">Government application</option><option value="Announcement">Announcement</option><option value="Other">Other</option>
+          </select>
         </div>
         <div class="full">
-          <label for="slideImage">Flyer Image *</label>
+          <label for="slideSummary">Short description *</label>
+          <textarea id="slideSummary" rows="3" maxlength="500" placeholder="What is available, who it is for, and why it may be useful."></textarea>
+        </div>
+        <div>
+          <label for="slideEligibility">Eligibility / requirements</label>
+          <textarea id="slideEligibility" rows="3" maxlength="500" placeholder="Who can apply and what they need."></textarea>
+        </div>
+        <div>
+          <label for="slideOrganization">Organization / sponsor</label>
+          <input type="text" id="slideOrganization" placeholder="e.g. NELFUND">
+        </div>
+        <div>
+          <label for="slideLocation">Location</label>
+          <input type="text" id="slideLocation" placeholder="e.g. Nationwide">
+        </div>
+        <div>
+          <label for="slideFee">Application fee</label>
+          <input type="text" id="slideFee" placeholder="e.g. Free or ₦2,000">
+        </div>
+        <div>
+          <label for="slideDeadline">Application deadline</label>
+          <input type="date" id="slideDeadline">
+        </div>
+        <div>
+          <label for="slideStatus">Application status *</label>
+          <select id="slideStatus"><option value="open">Open</option><option value="closed">Closed</option><option value="review">Check status</option></select>
+        </div>
+        <div>
+          <label for="slideLink">Application / details link</label>
+          <input type="url" id="slideLink" placeholder="https://official-application.example">
+        </div>
+        <div>
+          <label for="slideSource">Official source link</label>
+          <input type="url" id="slideSource" placeholder="https://official-source.example">
+        </div>
+        <div class="full">
+          <label for="slideHowToApply">How to apply</label>
+          <textarea id="slideHowToApply" rows="2" maxlength="500" placeholder="Brief application steps or requirements."></textarea>
+        </div>
+        <div class="full">
+          <label for="slideImage">Flyer image *</label>
           <input type="file" id="slideImage" accept="image/*">
-          <p class="file-note">JPG, PNG or WebP — landscape images look best.</p>
+          <p class="file-note">JPG, PNG or WebP. Landscape images work best.</p>
           <img id="previewImg" alt="Preview">
         </div>
+        <div class="full"><label class="check-label"><input type="checkbox" id="slideFeatured"> Feature this opportunity at the top of the homepage</label></div>
         <div class="full">
-          <button class="btn btn-green" id="addSlideBtn">Publish Slide</button>
+          <button class="btn btn-green" id="addSlideBtn">Publish Opportunity</button>
+          <button class="btn" id="cancelSlideEditBtn" type="button" hidden>Cancel edit</button>
           <div class="msg" id="slideMsg"></div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h2>Current Slides</h2>
-      <p class="hint">These are live on your website right now.</p>
+      <h2>AI Review Queue</h2>
+      <p class="hint">AI-found opportunities wait here until you check the official source and approve them. Rejected items stay hidden from the website.</p>
+      <div id="aiReviewList"><p class="empty">Loading…</p></div>
+    </div>
+
+    <div class="card">
+      <h2>AI Sources</h2>
+      <p class="hint">The AI checks these official sources automatically. Keep only sources you trust. “Trusted” can auto-publish only high-confidence items with a deadline; otherwise everything waits for review.</p>
+      <p class="hint" id="aiRunSummary">Last AI run: loading…</p>
+      <div id="aiSourcesList"><p class="empty">Loading…</p></div>
+      <div class="form-grid" style="margin-top:16px">
+        <div>
+          <label for="aiSourceName">Source name</label>
+          <input type="text" id="aiSourceName" placeholder="e.g. NELFUND">
+        </div>
+        <div>
+          <label for="aiSourceUrl">Source URL</label>
+          <input type="url" id="aiSourceUrl" placeholder="https://official-source.example">
+        </div>
+        <div>
+          <label for="aiSourceType">Source type</label>
+          <select id="aiSourceType"><option value="html">HTML page</option><option value="rss">RSS feed</option></select>
+        </div>
+        <div>
+          <label for="aiSourceCategory">Default category</label>
+          <select id="aiSourceCategory">
+            <option value="Scholarship">Scholarship</option><option value="Grant">Grant</option><option value="Training">Training</option><option value="Job">Job</option><option value="Government application">Government application</option><option value="Announcement">Announcement</option><option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="full">
+          <label class="check-label"><input type="checkbox" id="aiSourceTrusted"> Trusted source (auto-publish only when AI confidence is 85%+ and a deadline is found)</label>
+        </div>
+        <div class="full">
+          <button class="btn btn-green" id="addAiSourceBtn" type="button">Add Source</button>
+          <button class="btn" id="runAiNowBtn" type="button">Run AI check now</button>
+          <div class="msg" id="aiSourceMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>All Opportunities</h2>
+      <p class="hint">Approved items appear on your homepage. Pending, rejected and archived items are marked below.</p>
       <div id="slidesList"><p class="empty">Loading…</p></div>
     </div>
   </section>
@@ -376,6 +463,9 @@ function setBtnLoading(btn, loading, label) {
 /* ══════════ SLIDES ══════════ */
 const imgInput = document.getElementById('slideImage');
 const preview = document.getElementById('previewImg');
+let editingSlideId = null;
+let editingImageUrl = '';
+let slideRecords = [];
 imgInput.addEventListener('change', () => {
   const file = imgInput.files[0];
   if (file) { preview.src = URL.createObjectURL(file); preview.style.display = 'block'; }
@@ -385,51 +475,144 @@ async function loadSlides() {
   const { data, error } = await sb.from('slides').select('*').order('created_at', {ascending:false});
   const list = document.getElementById('slidesList');
   if (error) { list.innerHTML = '<p class="empty">Could not load slides.</p>'; return; }
-  if (!data.length) { list.innerHTML = '<p class="empty">No slides yet — add your first one above.</p>'; return; }
-  list.innerHTML = data.map(s => `
+  slideRecords = data || [];
+  if (!slideRecords.length) { list.innerHTML = '<p class="empty">No opportunities yet — add the first one above.</p>'; return; }
+  list.innerHTML = data.map(s => {
+    const reviewStatus = s.review_status || 'approved';
+    const reviewText = reviewStatus === 'pending' ? ' · Pending AI review' : reviewStatus === 'rejected' ? ' · Rejected' : '';
+    const archivedText = s.archived_at ? ' · Archived' : '';
+    const checkedText = s.last_verified_at ? ' · Checked ' + new Date(s.last_verified_at).toLocaleDateString() : '';
+    return `
     <div class="slide-item">
-      <img src="${s.image_url}" alt="">
+      ${s.image_url ? `<img src="${escapeHtml(s.image_url)}" alt="">` : '<div style="width:64px;height:64px;border-radius:8px;background:#e2e8f0;display:grid;place-items:center;font-size:11px;color:#64748b;font-weight:700">AI</div>'}
       <div class="info">
-        <b>${escapeHtml(s.title)}</b>
-        <small>Added ${new Date(s.created_at).toLocaleDateString()}</small>
+        <b>${escapeHtml(s.title)}${s.featured ? ' · Featured' : ''}</b>
+        <small>${escapeHtml(s.category || 'Legacy announcement')} · ${escapeHtml(s.status || 'Needs review')}${s.deadline ? ' · Deadline ' + new Date(s.deadline + 'T12:00:00').toLocaleDateString() : ''}${escapeHtml(reviewText)}${escapeHtml(archivedText)}${escapeHtml(checkedText)}</small>
+        ${s.organization || s.location ? `<small>${escapeHtml([s.organization, s.location].filter(Boolean).join(' · '))}</small>` : ''}
       </div>
+      ${reviewStatus === 'pending' ? `<button class="btn btn-green" onclick="approveOpportunity('${s.id}')">Approve</button><button class="btn btn-danger" onclick="rejectOpportunity('${s.id}')">Reject</button>` : ''}
+      ${s.archived_at ? `<button class="btn" onclick="restoreOpportunity('${s.id}')">Restore</button>` : ''}
+      <button class="btn" onclick="editSlide('${s.id}')">Edit</button>
       <button class="btn btn-danger" onclick="deleteSlide('${s.id}', this)">Delete</button>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
+
+function editSlide(id) {
+  const item = slideRecords.find(slide => String(slide.id) === String(id));
+  if (!item) return;
+  editingSlideId = item.id;
+  editingImageUrl = item.image_url || '';
+  document.getElementById('slideTitle').value = item.title || '';
+  const category = document.getElementById('slideCategory');
+  if (item.category && ![...category.options].some(option => option.value === item.category)) category.add(new Option(item.category, item.category));
+  category.value = item.category || 'Announcement';
+  document.getElementById('slideSummary').value = item.summary || '';
+  document.getElementById('slideEligibility').value = item.eligibility || '';
+  document.getElementById('slideOrganization').value = item.organization || '';
+  document.getElementById('slideLocation').value = item.location || '';
+  document.getElementById('slideFee').value = item.fee || '';
+  document.getElementById('slideHowToApply').value = item.how_to_apply || '';
+  document.getElementById('slideDeadline').value = item.deadline ? String(item.deadline).slice(0, 10) : '';
+  document.getElementById('slideStatus').value = ['open', 'closed', 'review'].includes(item.status) ? item.status : 'review';
+  document.getElementById('slideLink').value = item.link || '';
+  document.getElementById('slideSource').value = item.source_url || '';
+  document.getElementById('slideFeatured').checked = !!item.featured;
+  imgInput.value = '';
+  if (editingImageUrl) { preview.src = editingImageUrl; preview.style.display = 'block'; }
+  else { preview.removeAttribute('src'); preview.style.display = 'none'; }
+  document.getElementById('addSlideBtn').textContent = 'Save Opportunity';
+  document.getElementById('cancelSlideEditBtn').hidden = false;
+  document.getElementById('panel-slides').querySelector('.card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function cancelSlideEdit() {
+  editingSlideId = null;
+  editingImageUrl = '';
+  document.getElementById('slideTitle').value = '';
+  document.getElementById('slideCategory').value = 'Scholarship';
+  document.getElementById('slideSummary').value = '';
+  document.getElementById('slideEligibility').value = '';
+  document.getElementById('slideOrganization').value = '';
+  document.getElementById('slideLocation').value = '';
+  document.getElementById('slideFee').value = '';
+  document.getElementById('slideHowToApply').value = '';
+  document.getElementById('slideDeadline').value = '';
+  document.getElementById('slideStatus').value = 'open';
+  document.getElementById('slideLink').value = '';
+  document.getElementById('slideSource').value = '';
+  document.getElementById('slideFeatured').checked = false;
+  imgInput.value = '';
+  preview.removeAttribute('src');
+  preview.style.display = 'none';
+  document.getElementById('addSlideBtn').textContent = 'Publish Opportunity';
+  document.getElementById('cancelSlideEditBtn').hidden = true;
+}
+document.getElementById('cancelSlideEditBtn').addEventListener('click', cancelSlideEdit);
 
 document.getElementById('addSlideBtn').addEventListener('click', async () => {
   const title = document.getElementById('slideTitle').value.trim();
+  const category = document.getElementById('slideCategory').value;
+  const summary = document.getElementById('slideSummary').value.trim();
+  const eligibility = document.getElementById('slideEligibility').value.trim();
+  const organization = document.getElementById('slideOrganization').value.trim();
+  const location = document.getElementById('slideLocation').value.trim();
+  const fee = document.getElementById('slideFee').value.trim();
+  const howToApply = document.getElementById('slideHowToApply').value.trim();
+  const deadline = document.getElementById('slideDeadline').value;
+  const status = document.getElementById('slideStatus').value;
   const link = document.getElementById('slideLink').value.trim();
+  const sourceUrl = document.getElementById('slideSource').value.trim();
+  const featured = document.getElementById('slideFeatured').checked;
   const file = imgInput.files[0];
   const msg = document.getElementById('slideMsg');
   const btn = document.getElementById('addSlideBtn');
 
-  if (!title || !file) { showMsg(msg, 'Please enter a title and choose an image.', false); return; }
+  if (!title || !summary || (!file && !editingSlideId)) { showMsg(msg, 'Please enter a title and short description, then choose an image.', false); return; }
+  for (const value of [link, sourceUrl]) {
+    if (!value) continue;
+    try { if (!['http:', 'https:'].includes(new URL(value).protocol)) throw new Error(); }
+    catch { showMsg(msg, 'Application and source links must be valid http or https URLs.', false); return; }
+  }
 
   setBtnLoading(btn, true);
   try {
     // 1. Upload image to storage
-    const ext = file.name.split('.').pop();
-    const path = currentUser.id + '/' + Date.now() + '.' + ext;
-    const { error: upErr } = await sb.storage.from('slide-images').upload(path, file);
-    if (upErr) throw upErr;
-    const { data: urlData } = sb.storage.from('slide-images').getPublicUrl(path);
+    let imageUrl = editingImageUrl;
+    if (file) {
+      const ext = file.name.split('.').pop();
+      const path = currentUser.id + '/' + Date.now() + '.' + ext;
+      const { error: upErr } = await sb.storage.from('slide-images').upload(path, file);
+      if (upErr) throw upErr;
+      const { data: urlData } = sb.storage.from('slide-images').getPublicUrl(path);
+      imageUrl = urlData.publicUrl;
+    }
 
     // 2. Save slide record
-    const { error: dbErr } = await sb.from('slides')
-      .insert({ title, image_url: urlData.publicUrl, link: link || null });
-    if (dbErr) throw dbErr;
+    const reviewer = currentUser?.email || currentUser?.username || 'admin';
+    const record = {
+      title, image_url: imageUrl || null, link: link || null, category, summary,
+      eligibility: eligibility || null, deadline: deadline || null, status, source_url: sourceUrl || null, featured,
+      organization: organization || null, location: location || null, fee: fee || null, how_to_apply: howToApply || null,
+      review_status: 'approved', reviewed_by: reviewer, reviewed_at: new Date().toISOString(),
+      last_verified_at: new Date().toISOString()
+    };
+    const saveQuery = editingSlideId
+      ? sb.from('slides').update(record).eq('id', editingSlideId)
+      : sb.from('slides').insert(record);
+    const { error: dbErr } = await saveQuery;
+    if (dbErr) {
+      if (/column .* does not exist|schema cache/i.test(dbErr.message || '')) throw new Error('Run sql/phase19-opportunities.sql and sql/phase20-ai-opportunities.sql in Supabase SQL Editor, then publish again.');
+      throw dbErr;
+    }
 
-    showMsg(msg, '✅ Slide published! It is now live on your homepage.', true);
-    document.getElementById('slideTitle').value = '';
-    document.getElementById('slideLink').value = '';
-    imgInput.value = '';
-    preview.style.display = 'none';
+    showMsg(msg, editingSlideId ? '✅ Opportunity updated.' : '✅ Opportunity published.', true);
+    cancelSlideEdit();
     loadSlides();
   } catch (e) {
     showMsg(msg, 'Error: ' + e.message, false);
   }
-  setBtnLoading(btn, false, 'Publish Slide');
+  setBtnLoading(btn, false, editingSlideId ? 'Save Opportunity' : 'Publish Opportunity');
 });
 
 async function deleteSlide(id, btn) {
@@ -840,5 +1023,6 @@ function escapeHtml(str) {
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 </script>
+<script src="js/opportunities-admin.js?v=20261213"></script>
 </body>
 </html>
