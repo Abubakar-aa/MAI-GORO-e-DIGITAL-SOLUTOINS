@@ -97,8 +97,9 @@ x-cron-secret: <the same CRON_SECRET value>
 
 ### Option B — pg_cron + pg_net
 
-Run `sql/phase20-ai-cron.example.sql` in the SQL Editor after you create the vault secret.
-That file schedules the function at `0 */6 * * *`.
+Run `sql/phase22-enable-opportunity-cron.sql` in the SQL Editor. Replace
+`PASTE_YOUR_CRON_SECRET_HERE` with the exact `CRON_SECRET` value first. That file
+creates the Vault secret and schedules the function at `0 */6 * * *`.
 
 You can change the interval in the cron expression. For example, every 12 hours is
 `0 */12 * * *`.

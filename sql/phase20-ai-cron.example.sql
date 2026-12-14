@@ -40,7 +40,8 @@ select cron.schedule(
         where name = 'opportunity_cron_secret'
       )
     ),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
   );
   $$
 );
