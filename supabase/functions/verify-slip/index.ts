@@ -159,18 +159,7 @@ type SlipTemplate = {
 };
 const TEMPLATES: Record<string, SlipTemplate> = {
   nin_standard_slip: {
-    // Original Standard slip layout — sample_5.jpg, plain text.
-    file: "sample_5.jpg",
-    fields: [
-      { key: "nin", x: 84.5, y: 120.2, size: 7.5 },
-      { key: "last_name", x: 226.2, y: 89.0, size: 7.5 },
-      { key: "first_name", x: 226.2, y: 120.2, size: 7.5 },
-      { key: "middle_name", x: 226.2, y: 148.5, size: 7.5 },
-      { key: "gender", x: 226.2, y: 171.2, size: 7.5 },
-    ],
-    photo: [486.9, 70.0, 574.6, 179.9],
-  },
-  nin_regular_slip: {
+    // Standard is the QR-coded card layout — sample_1.jpg.
     file: "sample_1.jpg",
     fields: [
       { key: "last_name", x: 103.5, y: 74.5, size: 8, font: "OCR-B" },
@@ -180,6 +169,18 @@ const TEMPLATES: Record<string, SlipTemplate> = {
     ],
     photo: [41.1, 54.6, 95.0, 125.5],
     qr: [{ x: 205.5, y: 51.8, size: 68.1, content: "nin" }],
+  },
+  nin_regular_slip: {
+    // Regular is the plain NINS paper layout — sample_5.jpg.
+    file: "sample_5.jpg",
+    fields: [
+      { key: "nin", x: 84.5, y: 120.2, size: 7.5 },
+      { key: "last_name", x: 226.2, y: 89.0, size: 7.5 },
+      { key: "first_name", x: 226.2, y: 120.2, size: 7.5 },
+      { key: "middle_name", x: 226.2, y: 148.5, size: 7.5 },
+      { key: "gender", x: 226.2, y: 171.2, size: 7.5 },
+    ],
+    photo: [486.9, 70.0, 574.6, 179.9],
   },
   nin_premium_slip: {
     // Premium keeps its existing side-by-side format.
@@ -588,7 +589,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "insufficient_balance", balance: Number(wallet?.balance ?? 0), required: price });
 
     let ocrBFontBytes: Uint8Array | undefined;
-    if (slipCode === "nin_premium_slip" || slipCode === "nin_regular_slip") {
+    if (slipCode === "nin_premium_slip" || slipCode === "nin_standard_slip") {
       const { data: fontBlob, error: fontError } = await db.storage.from(TEMPLATE_BUCKET).download("OCR-B 10 BT.TTF");
       if (fontError || !fontBlob) return json({ ok: false, error: "ocr_b_font_unavailable", message: "OCR-B 10 BT is unavailable. Please contact support; your wallet was not charged." }, 503);
       ocrBFontBytes = new Uint8Array(await fontBlob.arrayBuffer());
@@ -622,7 +623,7 @@ Deno.serve(async (req: Request) => {
       text: q.content === "nin" ? ninQrPayload(provider.userData) : String(provider.userData.bvn ?? ""),
     }));
     const pdfB64 = buildTemplatePdf(templateB64, fields, provider.photo, tpl.photo, qrs,
-      slipCode === "nin_standard_slip" ? onlyDigits(provider.userData.nin) : undefined, tpl.clearPhoto,
+      slipCode === "nin_regular_slip" ? onlyDigits(provider.userData.nin) : undefined, tpl.clearPhoto,
       slipCode === "nin_premium_slip", ocrBFontBytes);
 
     const pdfBytes = base64ToBytes(pdfB64);

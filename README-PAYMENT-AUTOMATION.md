@@ -133,7 +133,7 @@ The customer wallet is pre-checked before the provider call and charged only aft
 
 verify-slip prints the business's exact sample layouts from the private
 slip-templates Storage bucket (run sql/phase11-slip-templates.sql).
-Files: sample_1.jpg=NIN Regular, sample_2.jpg=NIN Premium,
-sample_3.jpg=BVN Standard, sample_4.jpg=VNIN, sample_5.jpg=NIN Standard,
+Files: sample_1.jpg=NIN Standard (QR card), sample_2.jpg=NIN Premium,
+sample_3.jpg=BVN Standard, sample_4.jpg=VNIN, sample_5.jpg=NIN Regular (NINS paper),
 bvn_premium.jpg=BVN Premium. Field coordinates are in the TEMPLATES map
 in the function — measured directly from the sample PDFs.

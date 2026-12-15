@@ -76,14 +76,14 @@ function makePdf(image: Uint8Array, slipCode: string, ocrBFontBytes?: Uint8Array
     try { ocrBMetrics = readOcrBMetrics(ocrBFontBytes); }
     catch (error) { console.error("OCR-B font could not be read:", (error as Error)?.message); }
   }
-  if (slipCode === "nin_premium_slip" || slipCode === "nin_regular_slip") {
+  if (slipCode === "nin_premium_slip" || slipCode === "nin_standard_slip") {
     if (!ocrBMetrics) throw new Error("ocr_b_font_unavailable");
   }
   const data:Record<string,string>={nin:"00000000000",bvn:"00000000000",last_name:"USER",first_name:"SAMPLE",middle_name:"PREVIEW",given_names:"SAMPLE PREVIEW",full_name:"SAMPLE PREVIEW USER",dob:"01 JAN 1990",gender:"M",issue_date:"01 JAN 2026",verification_date:new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"Africa/Lagos"}).format(new Date()).toUpperCase(),verified_at:"2026-01-01",phone_number:"08000000000",address:"SAMPLE ADDRESS",nin_spaced:"0000 000 0000",bvn_spaced:"0000 000 0000"};
   const configs:Record<string,{file:string;fields:Array<[string,number,number,number,string?,number?]>;qr?:[number,number,number];photoSlot?:[number,number,number,number];clearPhoto?:[number,number,number,number]}>={
     nin_premium_slip:{file:"sample_2.jpg",fields:[["last_name",371.5,65.2,8,"OCR-B"],["given_names",371.5,87.8,8,"OCR-B"],["dob",371.5,110.5,8,"OCR-B"],["gender",439.6,110.5,8,"OCR-B"],["verification_date",493.4,129.2,8,"OCR-B"],["nin_spaced",338.0,161.1,22,"OCR-B"]],qr:[484.9,28.1,62.3]},
-    nin_standard_slip:{file:"sample_5.jpg",fields:[["last_name",226.2,89,7.5],["first_name",226.2,120.2,7.5],["middle_name",226.2,148.5,7.5],["gender",226.2,171.2,7.5],["nin_spaced",84.5,120.2,7.5]],photo:[486.9,70,574.6,179.9]},
-    nin_regular_slip:{file:"sample_1.jpg",fields:[["last_name",103.5,74.5,8,"OCR-B"],["given_names",103.5,97.2,8,"OCR-B"],["dob",103.5,119.9,8,"OCR-B"],["nin_spaced",72.3,161.1,22,"OCR-B"]],qr:[205.5,51.8,68.1]},
+    nin_standard_slip:{file:"sample_1.jpg",fields:[["last_name",103.5,74.5,8,"OCR-B"],["given_names",103.5,97.2,8,"OCR-B"],["dob",103.5,119.9,8,"OCR-B"],["nin_spaced",72.3,161.1,22,"OCR-B"]],qr:[205.5,51.8,68.1]},
+    nin_regular_slip:{file:"sample_5.jpg",fields:[["nin",84.5,120.2,7.5],["last_name",226.2,89,7.5],["first_name",226.2,120.2,7.5],["middle_name",226.2,148.5,7.5],["gender",226.2,171.2,7.5]],photo:[486.9,70,574.6,179.9]},
     vnin_slip:{file:"sample_4.jpg",fields:[["full_name",213.3,272.6,15],["dob",75.1,277.2,6]]},
     bvn_standard_slip:{file:"sample_3.jpg",fields:[["verified_at",428.2,108.5,10],["bvn",343.2,151,10],["first_name",343.2,186.6,10],["last_name",343.2,203.1,10],["middle_name",343.2,220.1,10],["phone_number",343.2,236.1,10],["dob",343.4,273.2,10],["gender",343.2,290.1,10],["address",343.2,358.1,10]]},
     bvn_premium_slip:{file:"bvn_premium.jpg",fields:[["last_name",247.8,218.3,7],["given_names",247.8,242.4,7],["dob",247.8,267.1,8],["gender",314.6,265.9,8],["verification_date",357.2,266.2,8],["bvn_spaced",242.0,298.3,18]],photoSlot:[180,204,231,273.5],clearPhoto:[180,204,231,273.5]},
@@ -123,12 +123,12 @@ Deno.serve(async(req:Request)=>{
     const auth=createClient(URL,ANON,{global:{headers:{Authorization:req.headers.get("Authorization")??""}}});
     const {data:{user}}=await auth.auth.getUser();if(!user)return json({ok:false,error:"not_authenticated"},401);
     const {data:isAdmin,error}=await auth.rpc("is_admin");if(error||isAdmin!==true)return json({ok:false,error:"admin_required"},403);
-    const configs:Record<string,string>={nin_premium_slip:"sample_2.jpg",nin_standard_slip:"sample_5.jpg",nin_regular_slip:"sample_1.jpg",vnin_slip:"sample_4.jpg",bvn_standard_slip:"sample_3.jpg",bvn_premium_slip:"bvn_premium.jpg"};
+    const configs:Record<string,string>={nin_premium_slip:"sample_2.jpg",nin_standard_slip:"sample_1.jpg",nin_regular_slip:"sample_5.jpg",vnin_slip:"sample_4.jpg",bvn_standard_slip:"sample_3.jpg",bvn_premium_slip:"bvn_premium.jpg"};
     const fileName=configs[body.slip_code];if(!fileName)return json({ok:false,error:"unsupported_preview_slip"},400);
     const db=createClient(URL,SERVICE),{data:file,error:downloadError}=await db.storage.from("slip-templates").download(fileName);
     if(downloadError||!file)return json({ok:false,error:"template_unavailable"},500);
     let ocrBFontBytes:Uint8Array|undefined;
-    if(body.slip_code==="nin_premium_slip"||body.slip_code==="nin_regular_slip"){
+    if(body.slip_code==="nin_premium_slip"||body.slip_code==="nin_standard_slip"){
       const {data:ocrBFontFile,error:ocrBFontError}=await db.storage.from("slip-templates").download("OCR-B 10 BT.TTF");
       if(ocrBFontError||!ocrBFontFile)return json({ok:false,error:"ocr_b_font_unavailable",message:"Upload OCR-B 10 BT.TTF to the private slip-templates bucket, then try again."},503);
       ocrBFontBytes=new Uint8Array(await ocrBFontFile.arrayBuffer());
