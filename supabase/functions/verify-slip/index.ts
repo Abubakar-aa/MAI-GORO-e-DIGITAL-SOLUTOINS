@@ -461,7 +461,9 @@ async function callProvider(
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const parts = values.name.split(/\s+/).filter(Boolean);
   try {
-    if (SLIP_PROVIDER === "arewa" || SLIP_PROVIDER === "arewasmart") {
+    // Keep BVN number verification on Arewa Smart. Abjiktech is used only
+    // for BVN retrieval by phone through verify-abjiktech.
+    if (lookupMethod === "bvn" || SLIP_PROVIDER === "arewa" || SLIP_PROVIDER === "arewasmart") {
       if (!AREWASMART_API_KEY) return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
       const path = lookupMethod === "nin" ? "nin/verify" : lookupMethod === "phone" ? "nin/phone" : lookupMethod === "bvn" ? "bvn/verify" : "nin/demo";
       const payload: Record<string, unknown> = lookupMethod === "nin" ? { nin: values.nin }
