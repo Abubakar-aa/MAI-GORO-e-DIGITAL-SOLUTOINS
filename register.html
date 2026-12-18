@@ -322,7 +322,17 @@
           btn.disabled = false;
           btn.classList.remove('is-loading');
           btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Account';
-          showNotice(error.message || 'Registration failed.');
+          const alreadyExists = error.code === 'user_already_exists' || /already registered/i.test(error.message || '');
+          showNotice(alreadyExists ? 'This account already exists. Please log in instead.' : (error.message || 'Registration failed.'));
+          return;
+        }
+
+        // Supabase hides existing accounts by returning a placeholder user with no identities.
+        if (data.user?.identities?.length === 0) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+          btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Account';
+          showNotice('This account already exists. Please log in instead.');
           return;
         }
 
