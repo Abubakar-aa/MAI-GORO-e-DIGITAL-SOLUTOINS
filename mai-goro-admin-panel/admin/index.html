@@ -267,8 +267,9 @@
 
     <div class="card">
       <h2>AI Review Queue</h2>
-      <p class="hint">AI-found opportunities wait here until you check the official source and approve them. Rejected items stay hidden from the website.</p>
+      <p class="hint">AI-found opportunities wait here until you check the official source and approve them. Rejected items stay hidden from the website. Approving also posts to Facebook and Telegram when those destinations are configured.</p>
       <div id="aiReviewList"><p class="empty">Loading…</p></div>
+      <div class="msg" id="aiReviewMsg"></div>
     </div>
 
     <div class="card">
@@ -497,6 +498,7 @@ async function loadSlides() {
         ${s.organization || s.location ? `<small>${escapeHtml([s.organization, s.location].filter(Boolean).join(' · '))}</small>` : ''}
       </div>
       ${reviewStatus === 'pending' ? `<button class="btn btn-green" onclick="approveOpportunity('${s.id}')">Approve</button><button class="btn btn-danger" onclick="rejectOpportunity('${s.id}')">Reject</button>` : ''}
+      ${reviewStatus === 'approved' && !s.archived_at && s.status !== 'closed' ? `<button class="btn" onclick="postSocialForSlide('${s.id}')">Post to Facebook / Telegram</button>` : ''}
       ${s.archived_at ? `<button class="btn" onclick="restoreOpportunity('${s.id}')">Restore</button>` : ''}
       <button class="btn" onclick="editSlide('${s.id}')">Edit</button>
       <button class="btn btn-danger" onclick="deleteSlide('${s.id}', this)">Delete</button>
@@ -1029,6 +1031,6 @@ function escapeHtml(str) {
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 </script>
-<script src="js/opportunities-admin.js?v=20261213"></script>
+<script src="js/opportunities-admin.js?v=20261222-social"></script>
 </body>
 </html>

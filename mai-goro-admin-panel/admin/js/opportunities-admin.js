@@ -59,8 +59,73 @@
       : String(message || 'Unknown error');
   }
 
+  function socialResultText(social) {
+    const results = Array.isArray(social?.results) ? social.results : [];
+    if (!results.length) {
+      const reason = social?.reason;
+      if (reason === 'not-configured') return 'Social posting skipped: no Facebook Page or Telegram destination is configured yet.';
+      if (reason === 'not-approved') return 'Social posting skipped: this opportunity is not approved.';
+      if (reason === 'closed') return 'Social posting skipped: this opportunity is closed.';
+      if (reason === 'expired') return 'Social posting skipped: the deadline has passed.';
+      if (reason === 'archived') return 'Social posting skipped: this opportunity is archived.';
+      if (reason === 'missing-link') return 'Social posting skipped: this opportunity has no application link.';
+      if (reason === 'not-found') return 'Social posting skipped: the opportunity was not found.';
+      if (reason === 'run-limit') return 'Some automatic social posts were skipped to finish the AI run in time. Use "Post to Facebook / Telegram" on the approved item to send it.';
+      if (social?.status === 'failed' && social?.error) return 'Social posting failed: ' + social.error;
+      return 'Social posting skipped.';
+    }
+    return results.map((result) => {
+      const label = result.label || (result.platform === 'facebook_page'
+        ? 'Facebook Page'
+        : result.platform === 'telegram_channel'
+          ? 'Telegram channel'
+          : result.platform === 'telegram_group'
+            ? 'Telegram group'
+            : (result.platform || 'Social'));
+      if (result.status === 'posted') return label + ': posted';
+      if (result.status === 'already-posted') return label + ': already posted';
+      return label + ': failed' + (result.error ? ' (' + result.error + ')' : '');
+    }).join('; ');
+  }
+
+  function socialHasProblem(social) {
+    return social?.status === 'failed' || social?.status === 'partial';
+  }
+
+  async function invokeSocialPost(id) {
+    if (typeof sb === 'undefined') throw new Error('Supabase is not connected.');
+    const { data: sessionData } = await sb.auth.getSession();
+    const session = sessionData?.session;
+    if (!session?.access_token) throw new Error('Sign in with a Supabase admin account to post.');
+    const functionsUrl = `${sb.supabaseUrl || SUPABASE_URL}/functions/v1/opportunity-agent`;
+    const response = await fetch(functionsUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ action: 'social_post', slide_id: id }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 404) throw new Error('The opportunity-agent function is not deployed yet. Deploy it from Supabase first.');
+      throw new Error(payload.error || `HTTP ${response.status}`);
+    }
+    return payload.social || { status: 'skipped', results: [] };
+  }
+
+  async function postSocialForSlide(id) {
+    if (!confirm('Post this approved opportunity to Facebook and Telegram now? Destinations that already received it will be skipped.')) return;
+    try {
+      const social = await invokeSocialPost(id);
+      alert(socialResultText(social));
+    } catch (error) {
+      alert('Social posting failed: ' + error.message);
+    }
+  }
+
   async function approveOpportunity(id) {
-    if (!confirm('Approve this opportunity? Make sure you checked the official source and the deadline.')) return;
+    if (!confirm('Approve this opportunity? Make sure you checked the official source and the deadline. It will also be posted to Facebook and Telegram if configured.')) return;
     const now = new Date().toISOString();
     const { error } = await sb.from('slides').update({
       review_status: 'approved',
@@ -71,6 +136,14 @@
     if (error) { alert('Could not approve: ' + schemaHint(error.message)); return; }
     loadAiReview();
     if (typeof loadSlides === 'function') loadSlides();
+
+    const msg = document.getElementById('aiReviewMsg');
+    try {
+      const social = await invokeSocialPost(id);
+      aiShowMsg(msg, 'Approved. ' + socialResultText(social), !socialHasProblem(social));
+    } catch (socialError) {
+      aiShowMsg(msg, 'Approved, but social posting could not start: ' + socialError.message, false);
+    }
   }
 
   async function rejectOpportunity(id) {
@@ -334,6 +407,7 @@
   window.approveOpportunity = approveOpportunity;
   window.rejectOpportunity = rejectOpportunity;
   window.restoreOpportunity = restoreOpportunity;
+  window.postSocialForSlide = postSocialForSlide;
   window.loadAiReview = loadAiReview;
   window.loadAiSources = loadAiSources;
   window.toggleAiSource = toggleAiSource;

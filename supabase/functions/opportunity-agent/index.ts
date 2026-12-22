@@ -16,8 +16,13 @@
 //   AI_BASE_URL       Optional. Defaults to https://api.openai.com/v1
 //   AI_MODEL          Optional. Defaults to gpt-4o-mini
 //   AI_JSON_MODE      Optional. Set to "off" if your provider rejects JSON mode.
-//   TELEGRAM_BOT_TOKEN Optional. Telegram bot token for new-opportunity alerts.
-//   TELEGRAM_CHAT_ID   Optional. Your Telegram chat ID.
+//   TELEGRAM_BOT_TOKEN Optional. Telegram bot token for new-opportunity alerts and public posts.
+//   TELEGRAM_CHAT_ID   Optional. Admin alert chat ID.
+//   TELEGRAM_CHANNEL_ID Optional. Public Telegram channel chat ID (for opportunity posts).
+//   TELEGRAM_GROUP_ID   Optional. Telegram group chat ID (for opportunity posts).
+//   FACEBOOK_PAGE_ID    Optional. Facebook Page ID (for opportunity posts).
+//   FACEBOOK_PAGE_ACCESS_TOKEN Optional. Long-lived Facebook Page access token.
+//   FACEBOOK_GRAPH_VERSION Optional. Defaults to v27.0
 //   ADMIN_PANEL_URL    Optional. Defaults to the live admin panel URL.
 //
 // Setup: see README.md in this folder.
@@ -46,6 +51,9 @@ const DEFAULT_ADMIN_URL = 'https://maigoro.com.ng/mai-goro-admin-panel/admin/ind
 const FETCH_TIMEOUT_MS = 20000;
 const FETCH_ATTEMPTS = 2;
 const TELEGRAM_TIMEOUT_MS = 15000;
+const SOCIAL_TIMEOUT_MS = 10000;
+const MAX_AUTO_SOCIAL_POSTS_PER_RUN = 10;
+const MAX_SOCIAL_RUN_MS = 20000;
 // Safety budget: finish before the Edge Function wall-clock limit. Sources not
 // reached are picked up by the next scheduled run.
 const MAX_RUN_MS = 100000;
@@ -636,7 +644,8 @@ async function saveOpportunity(item, source, page, runId) {
 
     const { error } = await supabase.from('slides').update(patch).eq('id', existing.id);
     if (error) throw error;
-    return { status: 'updated', id: existing.id, autoApproved: autoApprove };
+    const newlyAutoApproved = isPending && autoApprove;
+    return { status: 'updated', id: existing.id, autoApproved: autoApprove, newlyAutoApproved };
   }
 
   const record = {
@@ -751,6 +760,232 @@ async function notifyTelegram(items) {
   return { status: 'sent' };
 }
 
+function socialDate(value) {
+  const raw = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = new Date(`${raw}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return raw;
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function socialMessage(item) {
+  const lines = [`📢 ${cleanText(item.title || 'Opportunity', 180)}`];
+  if (item.organization) lines.push(`🏢 ${cleanText(item.organization, 120)}`);
+  if (item.category) lines.push(`📂 ${cleanText(item.category, 80)}`);
+  if (item.deadline) lines.push(`⏳ Deadline: ${socialDate(item.deadline)}`);
+  if (item.location) lines.push(`📍 ${cleanText(item.location, 120)}`);
+  if (item.summary) lines.push('', cleanText(item.summary, 360));
+  if (item.link) lines.push('', `Apply / read more: ${item.link}`);
+  lines.push('', 'MAI GORO e-Digital Solutions | https://maigoro.com.ng');
+  return lines.join('\n').slice(0, 3900).trim();
+}
+
+function socialDestinations() {
+  const destinations = [];
+
+  const facebookPageId = env('FACEBOOK_PAGE_ID');
+  const facebookToken = env('FACEBOOK_PAGE_ACCESS_TOKEN');
+  if (facebookPageId && facebookToken) {
+    destinations.push({
+      platform: 'facebook_page',
+      destination: facebookPageId,
+      token: facebookToken,
+    });
+  }
+
+  const telegramToken = env('TELEGRAM_BOT_TOKEN');
+  const telegramChannel = env('TELEGRAM_CHANNEL_ID');
+  const telegramGroup = env('TELEGRAM_GROUP_ID');
+  if (telegramToken && telegramChannel) {
+    destinations.push({
+      platform: 'telegram_channel',
+      destination: telegramChannel,
+      token: telegramToken,
+    });
+  }
+  if (telegramToken && telegramGroup && telegramGroup !== telegramChannel) {
+    destinations.push({
+      platform: 'telegram_group',
+      destination: telegramGroup,
+      token: telegramToken,
+    });
+  }
+
+  return destinations;
+}
+
+async function sendFacebookPagePost(item, destination, token) {
+  let version = env('FACEBOOK_GRAPH_VERSION') || 'v27.0';
+  if (!/^v/i.test(version)) version = `v${version}`;
+
+  const params = new URLSearchParams();
+  params.set('message', socialMessage(item));
+  params.set('link', item.link);
+  params.set('access_token', token);
+
+  const res = await fetch(
+    `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(destination)}/feed`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+      signal: AbortSignal.timeout(SOCIAL_TIMEOUT_MS),
+    }
+  );
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.id) {
+    const detail = data?.error?.message || `HTTP ${res.status}`;
+    throw new Error(`Facebook Page post failed: ${detail}`.slice(0, 500));
+  }
+  return {
+    externalId: String(data.id),
+    postUrl: `https://www.facebook.com/${data.id}`,
+  };
+}
+
+async function sendTelegramPublicPost(item, destination, platform, token) {
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: destination,
+      text: socialMessage(item),
+      disable_web_page_preview: false,
+    }),
+    signal: AbortSignal.timeout(SOCIAL_TIMEOUT_MS),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    const detail = data?.description || `HTTP ${res.status}`;
+    const label = platform === 'telegram_channel' ? 'Telegram channel' : 'Telegram group';
+    throw new Error(`${label} post failed: ${detail}`.slice(0, 500));
+  }
+  const messageId = data?.result?.message_id;
+  let postUrl = null;
+  if (String(destination).startsWith('@') && messageId) {
+    postUrl = `https://t.me/${String(destination).slice(1)}/${messageId}`;
+  }
+  return {
+    externalId: messageId ? String(messageId) : null,
+    postUrl,
+  };
+}
+
+async function readSocialLog(slideId) {
+  const { data, error } = await supabase
+    .from('opportunity_social_posts')
+    .select('platform, destination, status, attempts, external_id, post_url')
+    .eq('slide_id', slideId);
+  if (error) {
+    throw new Error(
+      'Could not read opportunity_social_posts. Run sql/phase23-opportunity-social.sql in Supabase first. ' +
+      (error.message || '')
+    );
+  }
+  return data || [];
+}
+
+async function saveSocialLog(slideId, destination, result, attempts) {
+  const now = new Date().toISOString();
+  const row = {
+    slide_id: slideId,
+    platform: destination.platform,
+    destination: String(destination.destination),
+    status: result.ok ? 'posted' : 'failed',
+    external_id: result.ok ? (result.externalId || null) : null,
+    post_url: result.ok ? (result.postUrl || null) : null,
+    error: result.ok ? null : String(result.error || 'Unknown error').slice(0, 1000),
+    attempts,
+    posted_at: result.ok ? now : null,
+    updated_at: now,
+  };
+  const { error } = await supabase
+    .from('opportunity_social_posts')
+    .upsert(row, { onConflict: 'slide_id,platform,destination' });
+  if (error) {
+    console.error('Could not save social post log:', error.message || error);
+  }
+}
+
+async function postApprovedOpportunityToSocial(slideId) {
+  const { data: item, error } = await supabase
+    .from('slides')
+    .select('id, title, summary, eligibility, deadline, status, link, image_url, organization, location, category, review_status, archived_at, source_url')
+    .eq('id', slideId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load opportunity: ${error.message || error}`);
+  if (!item) return { status: 'skipped', reason: 'not-found', results: [] };
+  if (item.archived_at) return { status: 'skipped', reason: 'archived', results: [] };
+  if (item.review_status !== 'approved') return { status: 'skipped', reason: 'not-approved', results: [] };
+  if (String(item.status || '').toLowerCase() === 'closed') return { status: 'skipped', reason: 'closed', results: [] };
+  if (item.deadline && String(item.deadline).slice(0, 10) < today()) {
+    return { status: 'skipped', reason: 'expired', results: [] };
+  }
+  if (!item.link) return { status: 'skipped', reason: 'missing-link', results: [] };
+
+  const destinations = socialDestinations();
+  if (!destinations.length) return { status: 'skipped', reason: 'not-configured', results: [] };
+
+  let logs;
+  try {
+    logs = await readSocialLog(slideId);
+  } catch (logError) {
+    return {
+      status: 'failed',
+      reason: 'log-unavailable',
+      error: logError?.message || String(logError),
+      results: [],
+    };
+  }
+
+  const previousByKey = new Map(logs.map((row) => [`${row.platform}|${row.destination}`, row]));
+  const results = [];
+
+  for (const destination of destinations) {
+    const key = `${destination.platform}|${String(destination.destination)}`;
+    const previous = previousByKey.get(key);
+    const label = destination.platform === 'facebook_page'
+      ? 'Facebook Page'
+      : destination.platform === 'telegram_channel'
+        ? 'Telegram channel'
+        : 'Telegram group';
+
+    if (previous?.status === 'posted') {
+      results.push({ platform: destination.platform, label, status: 'already-posted' });
+      continue;
+    }
+
+    const attempts = Number(previous?.attempts || 0) + 1;
+    try {
+      const sent = destination.platform === 'facebook_page'
+        ? await sendFacebookPagePost(item, destination.destination, destination.token)
+        : await sendTelegramPublicPost(item, destination.destination, destination.platform, destination.token);
+      await saveSocialLog(slideId, destination, { ok: true, ...sent }, attempts);
+      results.push({ platform: destination.platform, label, status: 'posted' });
+    } catch (sendError) {
+      const message = sendError?.message || String(sendError);
+      await saveSocialLog(slideId, destination, { ok: false, error: message }, attempts);
+      results.push({ platform: destination.platform, label, status: 'failed', error: message });
+    }
+  }
+
+  const postedCount = results.filter((result) => result.status === 'posted').length;
+  const alreadyCount = results.filter((result) => result.status === 'already-posted').length;
+  const failedCount = results.filter((result) => result.status === 'failed').length;
+
+  let status = 'posted';
+  if (!failedCount && !postedCount) status = 'already-posted';
+  else if (failedCount && postedCount + alreadyCount === 0) status = 'failed';
+  else if (failedCount) status = 'partial';
+
+  return { status, results };
+}
+
 const supabase = createClient(
   env('SUPABASE_URL'),
   env('SUPABASE_SERVICE_ROLE_KEY'),
@@ -772,6 +1007,23 @@ Deno.serve(async (req) => {
   }
 
   const requestBody = await req.json().catch(() => ({}));
+
+  // Admin-only: after approving (or re-checking) an opportunity, publish it to
+  // the connected Facebook Page and Telegram destinations.
+  if (requestBody?.action === 'social_post') {
+    if (auth.mode !== 'admin') {
+      return json({ error: 'Admin sign-in is required to post opportunities.' }, 403);
+    }
+    const slideId = String(requestBody?.slide_id || '').trim();
+    if (!slideId) return json({ error: 'slide_id is required.' }, 400);
+    try {
+      const social = await postApprovedOpportunityToSocial(slideId);
+      return json({ ok: true, social });
+    } catch (error) {
+      return json({ error: error?.message || String(error) }, 500);
+    }
+  }
+
   const force = requestBody?.force === true || requestBody?.manual === true;
 
   const apiKey = env('AI_API_KEY');
@@ -789,6 +1041,7 @@ Deno.serve(async (req) => {
   let runId = null;
   const details = [];
   const newItems = [];
+  const autoSocialIds = [];
   let fatalError = null;
   let sourcesChecked = 0;
   let itemsFound = 0;
@@ -876,14 +1129,18 @@ Deno.serve(async (req) => {
           if (saved.status === 'inserted') {
             sourceInserted += 1;
             newItems.push({
+              id: saved.id,
               title: item.title,
               organization: item.organization,
               deadline: item.deadline,
               source: source.name,
               autoApproved: saved.autoApproved === true,
             });
-          } else if (saved.status === 'updated') sourceUpdated += 1;
-          else sourceSkipped += 1;
+            if (saved.autoApproved && saved.id) autoSocialIds.push(saved.id);
+          } else if (saved.status === 'updated') {
+            sourceUpdated += 1;
+            if (saved.newlyAutoApproved && saved.id) autoSocialIds.push(saved.id);
+          } else sourceSkipped += 1;
         }
 
         itemsFound += rawItems.length;
@@ -950,8 +1207,43 @@ Deno.serve(async (req) => {
     }
   }
 
+  const uniqueAutoSocialIds = [...new Set(autoSocialIds)];
+  const social = [];
+  if (uniqueAutoSocialIds.length) {
+    const socialStarted = Date.now();
+    let processed = 0;
+    for (const slideId of uniqueAutoSocialIds) {
+      if (processed >= MAX_AUTO_SOCIAL_POSTS_PER_RUN || Date.now() - socialStarted > MAX_SOCIAL_RUN_MS) break;
+      processed += 1;
+      try {
+        const result = await postApprovedOpportunityToSocial(slideId);
+        social.push({ slide_id: slideId, ...result });
+      } catch (error) {
+        social.push({
+          slide_id: slideId,
+          status: 'failed',
+          results: [],
+          error: error?.message || String(error),
+        });
+      }
+    }
+    if (processed < uniqueAutoSocialIds.length) {
+      social.push({
+        status: 'skipped',
+        reason: 'run-limit',
+        remaining: uniqueAutoSocialIds.length - processed,
+      });
+    }
+  }
+
   if (fatalError) {
-    return json({ ok: false, run_id: runId, error: fatalError, notification: notification.status }, 500);
+    return json({
+      ok: false,
+      run_id: runId,
+      error: fatalError,
+      notification: notification.status,
+      social,
+    }, 500);
   }
 
   return json({
@@ -964,6 +1256,7 @@ Deno.serve(async (req) => {
     skipped,
     errors,
     notification: notification.status,
+    social,
     details,
   });
 });
