@@ -454,22 +454,20 @@ type ProviderResult =
 
 async function callProvider(
   slipCode: string, lookupMethod: string,
-  values: { nin: string; bvn: string; phone: string; name: string; dob: string },
+  values: { nin: string; bvn: string; phone: string },
   requestCode: string,
 ): Promise<ProviderResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  const parts = values.name.split(/\s+/).filter(Boolean);
   try {
     // Keep BVN number verification on Arewa Smart. Abjiktech is used only
     // for BVN retrieval by phone through verify-abjiktech.
     if (lookupMethod === "bvn" || SLIP_PROVIDER === "arewa" || SLIP_PROVIDER === "arewasmart") {
       if (!AREWASMART_API_KEY) return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
-      const path = lookupMethod === "nin" ? "nin/verify" : lookupMethod === "phone" ? "nin/phone" : lookupMethod === "bvn" ? "bvn/verify" : "nin/demo";
+      const path = lookupMethod === "nin" ? "nin/verify" : lookupMethod === "phone" ? "nin/phone" : "bvn/verify";
       const payload: Record<string, unknown> = lookupMethod === "nin" ? { nin: values.nin }
         : lookupMethod === "phone" ? { number: values.phone }
-        : lookupMethod === "bvn" ? { bvn: values.bvn }
-        : { firstName: parts[0] ?? values.name, lastName: (parts.slice(1).join(" ") || parts[0] || values.name), gender: "M", dateOfBirth: fmtDate(values.dob), ref: requestCode };
+        : { bvn: values.bvn };
       let body: any = null;
       let providerStatus = 0;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -524,10 +522,10 @@ async function callProvider(
     }
     // naijaverify default (official PDFs are ignored — we print our own)
     const endpoints: Record<string, Record<string, string>> = {
-      nin_premium_slip: { nin: "nin_by_nin.php", phone: "nin_by_phone_premium.php", demo: "nin_by_demo.php" },
-      nin_standard_slip: { nin: "nin_standard_slip.php", phone: "nin_by_phone_standard.php", demo: "nin_by_demo.php" },
-      nin_regular_slip: { nin: "nin_regular_slip.php", phone: "nin_by_phone_regular.php", demo: "nin_by_demo.php" },
-      vnin_slip: { nin: "vnin_slip.php", phone: "vnin_slip.php", demo: "nin_by_demo.php" },
+      nin_premium_slip: { nin: "nin_by_nin.php", phone: "nin_by_phone_premium.php" },
+      nin_standard_slip: { nin: "nin_standard_slip.php", phone: "nin_by_phone_standard.php" },
+      nin_regular_slip: { nin: "nin_regular_slip.php", phone: "nin_by_phone_regular.php" },
+      vnin_slip: { nin: "vnin_slip.php", phone: "vnin_slip.php" },
       bvn_premium_slip: { bvn: "bvn_premium_slip.php" }, bvn_standard_slip: { bvn: "bvn_full_details_slip.php" },
     };
     const endpoint = endpoints[slipCode]?.[lookupMethod];
@@ -536,8 +534,7 @@ async function callProvider(
     const payload: Record<string, unknown> = { api_key: NAIJAVERIFY_API_KEY };
     if (lookupMethod === "nin") payload.nin = values.nin;
     else if (lookupMethod === "bvn") payload.bvn = values.bvn;
-    else if (lookupMethod === "phone") payload.phone = values.phone;
-    else { payload.firstname = parts[0] ?? values.name; payload.lastname = (parts.slice(1).join(" ") || parts[0] || values.name); payload.dob = fmtDate(values.dob); }
+    else payload.phone = values.phone;
     const res = await fetch(`${NAIJAVERIFY_BASE_URL}/${endpoint}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: controller.signal,
     });
@@ -561,10 +558,92 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body) return json({ ok: false, error: "invalid_request" });
+
+    // Render a Regular NIN slip from a completed S8V personalization result.
+    // No wallet charge: the customer already paid when the personalization was submitted.
+    if (body.action === "render_s8v_personalization") {
+      const requestCode = String(body.request_code ?? "").trim();
+      if (!requestCode) return json({ ok: false, error: "missing_request_code" });
+      const authed = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+      });
+      const { data: authData } = await authed.auth.getUser();
+      const user = authData?.user;
+      if (!user) return json({ ok: false, error: "not_authenticated" });
+      const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE);
+      const { data: reqRow } = await db.from("verify_requests")
+        .select("request_code,user_id,status,lookup_value,extra_details")
+        .eq("request_code", requestCode).eq("user_id", user.id).maybeSingle();
+      if (!reqRow) return json({ ok: false, error: "request_not_found" });
+      let extra: Record<string, any> = {};
+      try { extra = typeof reqRow.extra_details === "string" ? JSON.parse(reqRow.extra_details) : (reqRow.extra_details ?? {}); } catch { extra = {}; }
+      if (extra.provider !== "s8v" || !["nin_ipe_clearance", "nin_personalization_express"].includes(String(extra.service_code ?? ""))) {
+        return json({ ok: false, error: "unsupported_request", message: "This request is not an S8V personalization request." });
+      }
+      if (reqRow.status !== "approved") {
+        return json({ ok: false, error: "not_ready", message: "The personalization result is not ready yet." });
+      }
+      const d = extra.provider_result_data && typeof extra.provider_result_data === "object" ? extra.provider_result_data : {};
+      const nin = onlyDigits(String(d.idNumber ?? d.nin ?? ""));
+      const photoRaw = String(d.photo ?? "");
+      const photo = photoRaw.includes(",") ? photoRaw.split(",").pop() || "" : photoRaw;
+      const userData = {
+        nin: nin || String(reqRow.lookup_value ?? ""),
+        first_name: String(d.firstName ?? ""),
+        middle_name: String(d.middleName ?? ""),
+        last_name: String(d.lastName ?? ""),
+        date_of_birth: String(d.dateOfBirth ?? ""),
+        gender: String(d.gender ?? ""),
+        phone_number: String(d.phone ?? d.telephoneno ?? ""),
+        issue_date: new Date().toISOString(),
+        verified_at: new Date().toISOString(),
+      };
+      const tpl = TEMPLATES["nin_regular_slip"];
+      const { data: tplBlob, error: tplErr } = await db.storage.from(TEMPLATE_BUCKET).download(tpl.file);
+      if (tplErr || !tplBlob) return json({ ok: false, error: "template_unavailable", message: "Slip template is unavailable. Please contact support." });
+      const templateB64 = bytesToBase64(new Uint8Array(await tplBlob.arrayBuffer()));
+      const fullName = [userData.first_name, userData.middle_name, userData.last_name].filter(Boolean).join(" ").trim().toUpperCase();
+      const genderLabel = String(userData.gender || "").toUpperCase() === "F" ? "FEMALE" : String(userData.gender || "").toUpperCase() === "M" ? "MALE" : String(userData.gender || "");
+      const dob = fmtDate(userData.date_of_birth, "dmy");
+      const issueDate = fmtDate(userData.issue_date, "dmy");
+      const address = String((d as any).residenceAddress || (d as any).address || "");
+      const fields: Array<[number, number, string, number, number]> = [
+        [388.1, 156.7, String(userData.nin || ""), 11.2, 7.8],
+        [388.1, 184.6, fullName, 11.0, 7.0],
+        [550.8, 184.6, genderLabel, 11.0, 7.0],
+        [388.1, 212.1, dob, 11.0, 7.0],
+        [388.1, 261.1, address, 9.4, 4.0],
+        [541.0, 262.0, issueDate, 10.0, 7.0],
+      ].filter((row) => row[2]);
+      const qrs: Array<[number, number, number, string]> = [];
+      const pdfB64 = buildTemplatePdf(templateB64, fields, photo, tpl.photo, qrs, onlyDigits(userData.nin), tpl.clearPhoto, false, undefined);
+      const pdfBytes = base64ToBytes(pdfB64);
+      const pdfPath = `${user.id}/s8v-${requestCode}-regular.pdf`;
+      const { error: uploadErr } = await db.storage.from("slips").upload(pdfPath, pdfBytes, { contentType: "application/pdf", upsert: true });
+      const pdfPathOk = uploadErr ? "" : pdfPath;
+      if (uploadErr) console.error("s8v slip upload failed:", uploadErr.message);
+      if (pdfPathOk) {
+        await db.from("verify_requests").update({
+          extra_details: JSON.stringify({ ...extra, pdf_path: pdfPathOk, slip_type: "NIN Regular Slip", rendered_from: "s8v_personalization" }),
+        }).eq("request_code", requestCode).eq("user_id", user.id);
+      }
+      return json({ ok: true, request_code: requestCode, user_data: userData, pdf_base64: pdfB64, pdf_path: pdfPathOk || undefined });
+    }
+
     const slipCode = String(body.slip_code ?? "").trim();
     const lookupMethod = String(body.lookup_method ?? "").trim();
     const tpl = TEMPLATES[slipCode];
     if (!tpl) return json({ ok: false, error: "unsupported_slip" });
+    const allowedLookups = slipCode.startsWith("bvn_") ? ["bvn"] : ["nin", "phone"];
+    if (!allowedLookups.includes(lookupMethod)) {
+      return json({
+        ok: false,
+        error: "unsupported_lookup",
+        message: lookupMethod === "demographics"
+          ? "Demographic search is no longer available. Use NIN number or registered phone number instead."
+          : "This lookup method is not supported for this slip.",
+      });
+    }
 
     const authed = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
@@ -577,7 +656,6 @@ Deno.serve(async (req: Request) => {
     let phone = onlyDigits(body.phone);
     if (phone.startsWith("234")) phone = "0" + phone.slice(3);
     if (phone.length === 10) phone = "0" + phone;
-    const name = String(body.name ?? "").trim(), dob = String(body.dob ?? "").trim();
     if (lookupMethod === "nin" && nin.length !== 11) return json({ ok: false, error: "invalid_nin" });
     if (lookupMethod === "bvn" && bvn.length !== 11) return json({ ok: false, error: "invalid_bvn" });
     if (lookupMethod === "phone" && !/^0[789][01]\d{8}$/.test(phone)) return json({ ok: false, error: "invalid_phone" });
@@ -600,7 +678,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const requestCode = "VR-" + crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
-    const provider = await callProvider(slipCode, lookupMethod, { nin, bvn, phone, name, dob }, requestCode);
+    const provider = await callProvider(slipCode, lookupMethod, { nin, bvn, phone }, requestCode);
     if (!provider.ok) return json({ ok: false, error: provider.error, message: provider.message });
     provider.userData.verification_date = new Date().toISOString();
 
@@ -635,7 +713,7 @@ Deno.serve(async (req: Request) => {
     if (uploadErr) console.error("slip upload failed:", uploadErr.message);
 
     const metadata = (user.user_metadata ?? {}) as Record<string, string>;
-    const lookupValue = nin || bvn || phone || name;
+    const lookupValue = nin || bvn || phone;
     const resultText = [
       [provider.userData.first_name, provider.userData.middle_name, provider.userData.last_name].filter(Boolean).join(" "),
       provider.userData.gender ? `Gender: ${provider.userData.gender}` : "",

@@ -13,7 +13,7 @@
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (built in)
 //
 // Provider endpoints:
-//   POST /api/v1/nin/ipe   field_code 002 (IPE) | 500 (Modification IPE)
+//   POST /api/v1/nin/ipe   field_code 002 (standard IPE only)
 //   GET  /api/v1/nin/ipe?tracking_id=...  (status check, admin use)
 // ══════════════════════════════════════════════════════════════════════════
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -36,10 +36,9 @@ const json = (body: unknown, status = 200) =>
     headers: { ...CORS, "Content-Type": "application/json" },
   });
 
-/** The two IPE products Arewa Smart exposes. */
+/** Standard IPE clearance only. MOD IPE has been retired. */
 const FIELD_CODES: Record<string, string> = {
   ipe_clearance: "002",   // standard IPE — instant IPE on failed enrolment
-  ipe_modification: "500", // MOD category IPE clearance
 };
 
 function isProviderBalanceFailure(body: any, statusCode: number): boolean {
@@ -60,6 +59,15 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body) return json({ ok: false, error: "invalid_request" });
 
+    // IPE Clearance has moved to verify-s8v. Keep this function deployed only
+    // as legacy reference; no new request should be submitted through Arewa.
+    return json({
+      ok: false,
+      error: "service_moved",
+      message: "IPE Clearance now uses S8V. Please submit it from Verification Services.",
+    });
+
+    // Legacy Arewa implementation kept below for reference only.
     const serviceCode = String(body.service_code ?? "").trim();
     const trackingId = String(body.tracking_id ?? "").replace(/\s+/g, "").toUpperCase();
     const fieldCode = FIELD_CODES[serviceCode];

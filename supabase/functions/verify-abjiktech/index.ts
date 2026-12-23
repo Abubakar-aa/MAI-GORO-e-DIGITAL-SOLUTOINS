@@ -158,6 +158,12 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, status: nextStatus, provider_status: state || "pending", result: text, balance });
     }
 
+    // New IPE Clearance requests must go through verify-s8v. Existing pending
+    // Abjiktech requests can still use the status action above.
+    if (String(body.service_code ?? "") === "ipe_clearance") {
+      return json({ ok: false, error: "service_moved", message: "IPE Clearance now uses S8V. Please submit it from Verification Services." }, 400);
+    }
+
     const code = String(body.service_code ?? "") as ServiceCode;
     if (!endpoints[code]) return json({ ok: false, error: "unsupported_service", message: "This service is not routed through Abjiktech." }, 400);
     const { data: service, error: serviceError } = await db.from("verify_services")

@@ -129,6 +129,21 @@ The erify-slip edge function supports two providers, switched by one secret:
 After changing either secret, redeploy: supabase functions deploy verify-slip.
 The customer wallet is pre-checked before the provider call and charged only after success, before any PDF is delivered. Never remove that ordering.
 
+## S8V IPE / Personalization provider
+
+- **IPE Clearance (`ipe_clearance`)** submits through `supabase/functions/verify-s8v` and is charged at the live `verify_services` price (₦500 after `sql/phase25-remove-demographics-mod-ipe.sql`).
+- **Personalization (`nin_ipe_clearance`, ₦200)** and **Express Personalization (`nin_personalization_express`, ₦350)** also submit through `verify-s8v` after `sql/phase26-s8v-personalization.sql`.
+- S8V's live API expects **`application/x-www-form-urlencoded`** fields (`token`, `tracking_id`, and `id` for personalization check). The dashboard docs showed JSON, but JSON was ignored by the clearance endpoint.
+- Personalization responses are **JSON, not PDF**. When S8V returns `status: Successful`, the function saves the key fields (name, NIN, DOB, gender, photo present) in `verify_requests.result_text` and stores the full `data` object in `extra_details.provider_result_data`.
+- Pending requests show **Check status** in Verification History. Clearance uses `/api/clearance/status`; Personalization/Express use `/api/personalization/check` with the saved S8V `id` (or tracking ID fallback).
+- If S8V later reports `Failed`, the request is marked `failed` and `refund_review_required` is added to `extra_details` for manual review — no automatic refund is made because S8V's refund policy was not provided.
+- Deploy steps:
+  ```bash
+  supabase secrets set S8V_API_TOKEN=***
+  supabase functions deploy verify-s8v
+  ```
+  Rotate the S8V token in the dashboard before setting the secret if it was shared in chat, then update the Supabase secret.
+
 ## Exact sample slip templates (Phase 11)
 
 verify-slip prints the business's exact sample layouts from the private
