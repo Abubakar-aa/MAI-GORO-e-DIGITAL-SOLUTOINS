@@ -176,8 +176,8 @@
 
     <form id="loginForm">
       <div class="field">
-        <label for="email">Email</label>
-        <input type="email" id="email" required autofocus autocomplete="username" placeholder="Enter your email">
+        <label for="identifier">Email, username or phone number</label>
+        <input type="text" id="identifier" required autofocus autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" placeholder="Enter email, username or phone">
       </div>
 
       <div class="field">
@@ -241,7 +241,7 @@
       if (data.session) window.location.replace(nextTarget());
     });
 
-    const emailField    = document.getElementById('email');
+    const identifierField = document.getElementById('identifier');
     const passwordField = document.getElementById('password');
     const remember      = document.getElementById('remember');
     const form = document.getElementById('loginForm');
@@ -277,9 +277,9 @@
       showNotice('Your email is confirmed. You can now log in.', 'ok');
     }
 
-    // Remember me — persists the email address only (never the password)
-    const savedEmail = localStorage.getItem('mg_user_email');
-    if (savedEmail) { emailField.value = savedEmail; remember.checked = true; }
+    // Remember me — persists the login identifier only (never the password)
+    const savedIdentifier = localStorage.getItem('mg_user_identifier') || localStorage.getItem('mg_user_email');
+    if (savedIdentifier) { identifierField.value = savedIdentifier; remember.checked = true; }
 
     const pwToggle = document.getElementById('pwToggle');
     pwToggle.addEventListener('click', () => {
@@ -305,6 +305,29 @@
       if (error) showNotice('Google sign-in isn’t enabled yet — it will work once activated for Mai Goro.', 'info');
     });
 
+    const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    function resetLoginButton() {
+      btn.disabled = false;
+      btn.classList.remove('is-loading');
+      btn.textContent = 'Log In';
+    }
+
+    function loginErrorMessage(message, code) {
+      const msg = String(message || '');
+      const errCode = String(code || '');
+      if (errCode === 'over_request_rate_limit' || /rate limit|too many|security purposes/i.test(msg)) {
+        return 'Too many attempts. Please wait a minute and try again.';
+      }
+      if (/invalid login credentials/i.test(msg)) {
+        return 'Wrong login details or password. Please try again.';
+      }
+      if (/email not confirmed/i.test(msg)) {
+        return 'Your email is not confirmed yet. Please contact support so we can activate your account.';
+      }
+      return msg || 'Login failed. Please try again.';
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       btn.disabled = true;
@@ -312,26 +335,78 @@
       btn.textContent = 'Logging in…';
       box.style.display = 'none';
 
-      const email = emailField.value.trim();
+      const identifier = identifierField.value.trim();
       const password = passwordField.value;
 
-      if (remember.checked) localStorage.setItem('mg_user_email', email);
-      else localStorage.removeItem('mg_user_email');
-
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-
-      btn.disabled = false;
-      btn.classList.remove('is-loading');
-      btn.textContent = 'Log In';
-
-      if (error) {
-        const msg = error.message === 'Invalid login credentials'
-          ? 'Wrong email or password. Please try again.'
-          : (error.message || 'Login failed. Please try again.');
-        showNotice(msg, 'error');
-        return;
+      if (remember.checked) {
+        localStorage.setItem('mg_user_identifier', identifier);
+        localStorage.removeItem('mg_user_email');
+      } else {
+        localStorage.removeItem('mg_user_identifier');
+        localStorage.removeItem('mg_user_email');
       }
-      if (data.session) window.location.href = nextTarget();
+
+      try {
+        // Email sign-in goes straight to Supabase Auth.
+        if (EMAIL_PATTERN.test(identifier)) {
+          const { data, error } = await sb.auth.signInWithPassword({
+            email: identifier.toLowerCase(),
+            password
+          });
+          resetLoginButton();
+
+          if (error) {
+            showNotice(loginErrorMessage(error.message, error.code), 'error');
+            return;
+          }
+          if (data.session) {
+            window.location.href = nextTarget();
+            return;
+          }
+          showNotice('Login failed. Please try again.', 'error');
+          return;
+        }
+
+        // Username or phone sign-in is resolved by the secure Edge Function.
+        const { data, error } = await sb.functions.invoke('login-identifier', {
+          body: { identifier, password }
+        });
+
+        if (error) {
+          resetLoginButton();
+          const status = error?.context?.status || error?.status || 0;
+          const msg = String(error?.message || '');
+          if (status === 404) {
+            showNotice('Username/phone sign-in is not active yet. Please use your email for now, or try again shortly.', 'info');
+          } else if (/failed to send/i.test(msg)) {
+            showNotice('Could not reach the sign-in service. Please check your internet connection and try again, or use your email for now.', 'error');
+          } else {
+            showNotice('Could not reach the sign-in service. Please try again, or use your email for now.', 'error');
+          }
+          return;
+        }
+
+        if (!data?.ok || !data?.session?.access_token || !data?.session?.refresh_token) {
+          resetLoginButton();
+          showNotice(data?.error || 'Wrong login details or password. Please try again.', 'error');
+          return;
+        }
+
+        const { error: sessionError } = await sb.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token
+        });
+        resetLoginButton();
+
+        if (sessionError) {
+          showNotice('Could not complete sign in. Please try again.', 'error');
+          return;
+        }
+        window.location.href = nextTarget();
+      } catch (err) {
+        resetLoginButton();
+        showNotice(err?.message || 'Login failed. Please try again.', 'error');
+      }
     });
   </script>
 </body>
