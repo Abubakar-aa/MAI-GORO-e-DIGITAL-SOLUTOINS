@@ -409,9 +409,10 @@
        does, the live price and the action that opens the request form. */
     function serviceCard(service,name,cat){
         const price=Number(service.price)||0;
-        const image=SERVICE_IMAGES[service.code]||SERVICE_CATEGORY_IMAGES[cat]||'pin.webp';
-        return `<a class="svc-card has-image" data-cat="${cat}" href="${esc(here)}?service=${encodeURIComponent(service.code)}#serviceRequestPanel">`
-            +serviceImageMarkup(image,name)
+        const noImage=['nin_ipe_clearance','nin_personalization_express','nin_validation','ipe_clearance'].includes(service.code);
+        const image=noImage?'':(SERVICE_IMAGES[service.code]||SERVICE_CATEGORY_IMAGES[cat]||'pin.webp');
+        return `<a class="svc-card${image?' has-image':''}" data-cat="${cat}" href="${esc(here)}?service=${encodeURIComponent(service.code)}#serviceRequestPanel">`
+            +(image?serviceImageMarkup(image,name):'')
             +`<h3 class="svc-card-title">${esc(name)}</h3>`
             +`<p class="svc-card-desc">${esc(service.description||service.name)}</p>`
             +`<span class="svc-card-foot"><span class="svc-card-price${price?'':' is-request'}">${price?money(price):'Price on request'}</span>`
