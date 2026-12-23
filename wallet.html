@@ -157,7 +157,10 @@
     /* ── Session guard ── */
     (async function() {
         const { data, error } = await sb.auth.getSession();
-        if (error || !data.session) { window.location.replace('login.html?next=wallet.html'); return; }
+        if (error || !data.session) {
+            window.location.replace('login.html?next=wallet.html&reason=' + (error ? 'session_expired' : 'login_required'));
+            return;
+        }
         const user = data.session.user;
         await loadWallet(user.id);
     })();

@@ -117,20 +117,30 @@
         accountGate.open(user, meta);
     };
 
+    function redirectToLogin(reason) {
+        const next = encodeURIComponent(location.pathname.split('/').pop() || 'portal.html');
+        const suffix = reason ? '&reason=' + encodeURIComponent(reason) : '';
+        location.replace('login.html?next=' + next + suffix);
+    }
+
     async function start() {
-        const { data, error } = await sb.auth.getSession();
-        if (error || !data?.session) { location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop())); return; }
-        const user = data.session.user;
-        /* Cap total logged-in time regardless of token renewal. Adjust
-           MAX_SESSION_HOURS (or reduce refresh-token lifetime in
-           Supabase → Authentication → Settings) to shorten/lengthen. */
-        const MAX_SESSION_HOURS = 2;
-        const lastSignIn = Date.parse(user.last_sign_in_at || '') || Date.now();
-        if (Date.now() - lastSignIn > MAX_SESSION_HOURS * 60 * 60 * 1000) {
-            await sb.auth.signOut();
-            location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop()) + '&reason=session_expired');
+        let sessionResult;
+        try {
+            sessionResult = await sb.auth.getSession();
+        } catch (err) {
+            console.error('Could not read the login session:', err);
+            redirectToLogin('session_expired');
             return;
         }
+        const { data, error } = sessionResult || {};
+        if (error || !data?.session?.user) {
+            redirectToLogin(error ? 'session_expired' : 'login_required');
+            return;
+        }
+        const user = data.session.user;
+        /* Supabase refreshes the session automatically while the browser is
+           open. Do not force a client-side time limit here: it used to sign
+           customers out after 2 hours even when their session was still valid. */
         const meta = user.user_metadata || {};
         const name = meta.full_name || meta.username || (user.email || '').split('@')[0] || 'Customer';
         const put = (id,value) => { const el=document.getElementById(id); if(el) el.value=value ?? ''; };

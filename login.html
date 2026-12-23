@@ -258,7 +258,8 @@
       return {
         code: (get('error_code') || '').toLowerCase(),
         text: get('error_description') || get('error') || '',
-        confirmed: q.get('confirmed')
+        confirmed: q.get('confirmed'),
+        reason: (get('reason') || '').toLowerCase()
       };
     })();
 
@@ -273,6 +274,10 @@
             : 'We could not finish that email link. Use “Forgot password?” to send yourself a new one, or log in with your password below.',
         'error'
       );
+    } else if (linkParams.reason === 'session_expired') {
+      showNotice('Your session ended. Please log in again.', 'info');
+    } else if (linkParams.reason === 'login_required') {
+      showNotice('Please log in to continue.', 'info');
     } else if (linkParams.confirmed === '1') {
       showNotice('Your email is confirmed. You can now log in.', 'ok');
     }
