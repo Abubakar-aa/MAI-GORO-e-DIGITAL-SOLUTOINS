@@ -224,7 +224,7 @@ Deno.serve(async (req: Request) => {
           status: "pending",
           provider_status: "pending",
           result: request.result_text ?? "",
-          message: "S8V has not returned a result yet. Please check again shortly.",
+          message: "Your request is processing. Please check back later.",
         });
       }
       if (response.status === 401 || response.status === 403) {
@@ -249,7 +249,7 @@ Deno.serve(async (req: Request) => {
           status: "pending",
           provider_status: rawStatusOf(providerBody) || "pending",
           result: request.result_text ?? "",
-          message: providerMessage || "S8V is still processing this request. Please check again shortly.",
+          message: providerMessage || "Your request is processing. Please check back later.",
         });
       }
 

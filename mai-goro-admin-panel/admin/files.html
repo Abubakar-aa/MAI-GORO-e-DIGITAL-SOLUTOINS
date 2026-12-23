@@ -154,16 +154,16 @@
         </select>
       </div>
       <div class="full">
-        <label for="fileInput">File *</label>
+        <label for="fileInput">File (optional)</label>
         <input id="fileInput" type="file">
-        <p class="file-note" id="filePicked">No file chosen.</p>
+        <p class="file-note" id="filePicked">No file chosen. You can leave this empty and post text only.</p>
       </div>
       <div class="full">
-        <label for="fileNotes">Notes (optional)</label>
-        <textarea id="fileNotes" placeholder="Any details the team should know…"></textarea>
+        <label for="fileNotes">Notes / text (optional)</label>
+        <textarea id="fileNotes" placeholder="Write the useful text here. You can post this without attaching a file."></textarea>
       </div>
       <div class="full">
-        <button class="btn btn-green" id="uploadBtn" type="button">Upload file</button>
+        <button class="btn btn-green" id="uploadBtn" type="button">Save</button>
         <div class="msg" id="uploadMsg" role="status" aria-live="polite"></div>
       </div>
     </div>
@@ -188,7 +188,7 @@
         </select>
       </div>
     </div>
-    <div id="filesList"><p class="empty">Loading files…</p></div>
+    <div id="filesList"><p class="empty">Loading files...</p></div>
   </section>
 </main>
 
@@ -290,25 +290,27 @@
       : 'No files stored yet.';
 
     if (!filtered.length) {
-      list.innerHTML = `<p class="empty">${allFiles.length ? 'No files match your search.' : 'No files yet — upload your first important file above.'}</p>`;
+      list.innerHTML = `<p class="empty">${allFiles.length ? 'No files match your search.' : 'No files yet. Upload a file or post useful text above.'}</p>`;
       return;
     }
 
     list.innerHTML = filtered.map(row => {
       const icon = CATEGORY_ICONS[row.category] || '📄';
       const label = CATEGORY_LABELS[row.category] || row.category || 'General';
+            const isTextOnly = !row.storage_path || String(row.storage_path).startsWith('text-only/');
+      const fileLine = isTextOnly ? 'Text note (no file attached)' : `${esc(row.file_name)} - ${formatSize(row.size_bytes)}`;
       return `<div class="file-row">
         <div class="file-icon">${icon}</div>
         <div class="file-body">
           <b>${esc(row.title)}<span class="badge">${esc(label)}</span></b>
           <div class="file-meta">
-            ${esc(row.file_name)} · ${formatSize(row.size_bytes)}<br>
+            ${fileLine}<br>
             Uploaded ${formatDate(row.created_at)}${row.uploaded_by_email ? ' by ' + esc(row.uploaded_by_email) : ''}
           </div>
           ${row.notes ? `<div class="file-notes">${esc(row.notes)}</div>` : ''}
         </div>
         <div class="file-actions">
-          <button class="btn btn-ghost" type="button" data-download="${row.id}">⬇ Download</button>
+          ${isTextOnly ? '' : `<button class="btn btn-ghost" type="button" data-download="${row.id}">Download</button>`}
           <button class="btn btn-danger" type="button" data-delete="${row.id}">Delete</button>
         </div>
       </div>`;
@@ -323,7 +325,7 @@
   }
 
   async function loadFiles() {
-    el('filesList').innerHTML = '<p class="empty">Loading files…</p>';
+    el('filesList').innerHTML = '<p class="empty">Loading files...</p>';
     const { data, error } = await sb.from('admin_files')
       .select('*')
       .order('created_at', { ascending: false });
@@ -347,9 +349,13 @@
   async function downloadFile(id, btn) {
     const row = allFiles.find(file => file.id === id);
     if (!row) return;
+    if (!row.storage_path || String(row.storage_path).startsWith('text-only/')) {
+      alert('This entry is text only. There is no file to download.');
+      return;
+    }
     btn.disabled = true;
     const label = btn.textContent;
-    btn.textContent = 'Opening…';
+    btn.textContent = 'Opening...';
     try {
       const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(row.storage_path, 3600);
       if (error) throw error;
@@ -372,12 +378,15 @@
   async function deleteFile(id, btn) {
     const row = allFiles.find(file => file.id === id);
     if (!row) return;
-    if (!confirm(`Delete “${row.title}”? The file will be removed permanently.`)) return;
+    if (!confirm(`Delete "${row.title}"? This will be removed permanently.`)) return;
     btn.disabled = true;
-    btn.textContent = 'Deleting…';
+    btn.textContent = 'Deleting...';
     try {
-      const { error: storageError } = await sb.storage.from(BUCKET).remove([row.storage_path]);
-      if (storageError && !/not found/i.test(storageError.message || '')) throw storageError;
+      const isTextOnly = !row.storage_path || String(row.storage_path).startsWith('text-only/');
+      if (!isTextOnly) {
+        const { error: storageError } = await sb.storage.from(BUCKET).remove([row.storage_path]);
+        if (storageError && !/not found/i.test(storageError.message || '')) throw storageError;
+      }
       const { error: dbError } = await sb.from('admin_files').delete().eq('id', row.id);
       if (dbError) throw dbError;
       allFiles = allFiles.filter(file => file.id !== row.id);
@@ -402,32 +411,42 @@
     const notes = el('fileNotes').value.trim();
     const file = el('fileInput').files[0];
 
-    if (!title) { showMsg('Enter a title for the file.', false); el('fileTitle').focus(); return; }
-    if (!file) { showMsg('Choose a file to upload.', false); el('fileInput').focus(); return; }
-    if (file.size > MAX_BYTES) { showMsg('That file is larger than 50MB. Choose a smaller file.', false); return; }
+    if (!title) { showMsg('Enter a title.', false); el('fileTitle').focus(); return; }
+    if (!file && !notes) { showMsg('Attach a file or write some text/notes first.', false); el('fileNotes').focus(); return; }
+    if (file && file.size > MAX_BYTES) { showMsg('That file is larger than 50MB. Choose a smaller file.', false); return; }
 
     setUploading(true);
     let uploadedPath = '';
     try {
-      const safeName = safeFileName(file.name);
-      uploadedPath = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName;
-      const { error: uploadError } = await sb.storage.from(BUCKET).upload(uploadedPath, file, {
-        contentType: file.type || 'application/octet-stream',
-        upsert: false
-      });
-      if (uploadError) {
-        if (/bucket/i.test(uploadError.message || '')) {
-          throw new Error('The admin-files storage bucket is not created yet. Run sql/phase17-admin-files.sql in Supabase, then try again.');
+      let fileName = '(text note)';
+      let mimeType = 'text/plain';
+      let sizeBytes = 0;
+      if (file) {
+        const safeName = safeFileName(file.name);
+        uploadedPath = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safeName;
+        const { error: uploadError } = await sb.storage.from(BUCKET).upload(uploadedPath, file, {
+          contentType: file.type || 'application/octet-stream',
+          upsert: false
+        });
+        if (uploadError) {
+          if (/bucket/i.test(uploadError.message || '')) {
+            throw new Error('The admin-files storage bucket is not created yet. Run sql/phase17-admin-files.sql in Supabase, then try again.');
+          }
+          throw uploadError;
         }
-        throw uploadError;
+        fileName = file.name;
+        mimeType = file.type || null;
+        sizeBytes = file.size;
+      } else {
+        uploadedPath = 'text-only/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
       }
 
       const { error: dbError } = await sb.from('admin_files').insert({
         title,
         storage_path: uploadedPath,
-        file_name: file.name,
-        mime_type: file.type || null,
-        size_bytes: file.size,
+        file_name: fileName,
+        mime_type: mimeType,
+        size_bytes: sizeBytes,
         category,
         notes: notes || null,
         uploaded_by: currentUser ? currentUser.id : null,
