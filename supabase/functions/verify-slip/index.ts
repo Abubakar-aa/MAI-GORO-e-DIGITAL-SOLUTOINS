@@ -212,15 +212,15 @@ const TEMPLATES: Record<string, SlipTemplate> = {
   bvn_standard_slip: {
     file: "sample_3.jpg",
     fields: [
-      { key: "verified_at", x: 428.2, y: 108.5, size: 10 },
-      { key: "bvn", x: 343.2, y: 151.0, size: 10 },
-      { key: "first_name", x: 343.2, y: 186.6, size: 10 },
-      { key: "last_name", x: 343.2, y: 203.1, size: 10 },
-      { key: "middle_name", x: 343.2, y: 220.1, size: 10 },
-      { key: "phone_number", x: 343.2, y: 236.1, size: 10 },
-      { key: "dob", x: 343.4, y: 273.2, size: 10, fmt: "dmy" },
-      { key: "gender", x: 343.2, y: 290.1, size: 10 },
-      { key: "address", x: 343.2, y: 358.1, size: 10 },
+      { key: "verified_at", x: 428.2, y: 108.5, size: 10, font: "OCR-B" },
+      { key: "bvn", x: 343.2, y: 151.0, size: 10, font: "OCR-B" },
+      { key: "first_name", x: 343.2, y: 186.6, size: 10, font: "OCR-B" },
+      { key: "last_name", x: 343.2, y: 203.1, size: 10, font: "OCR-B" },
+      { key: "middle_name", x: 343.2, y: 220.1, size: 10, font: "OCR-B" },
+      { key: "phone_number", x: 343.2, y: 236.1, size: 10, font: "OCR-B" },
+      { key: "dob", x: 343.4, y: 273.2, size: 10, fmt: "dmy", font: "OCR-B" },
+      { key: "gender", x: 343.2, y: 290.1, size: 10, font: "OCR-B" },
+      { key: "address", x: 343.2, y: 358.1, size: 10, font: "OCR-B" },
     ],
     // Match the photo to the gray placeholder in sample_3.jpg.
     photo: [28.5, 114.8, 227.0, 310.0],
@@ -228,12 +228,12 @@ const TEMPLATES: Record<string, SlipTemplate> = {
   bvn_premium_slip: {
     file: "bvn_premium.jpg",
     fields: [
-      { key: "last_name", x: 247.8, y: 218.3, size: 7 },
-      { key: "given_names", x: 247.8, y: 242.4, size: 7 },
-      { key: "dob", x: 247.8, y: 267.1, size: 8, fmt: "dmy" },
-      { key: "gender", x: 314.6, y: 265.9, size: 8 },
-      { key: "verification_date", x: 357.2, y: 266.2, size: 8, fmt: "dmy" },
-      { key: "bvn", x: 242.0, y: 298.3, size: 18, fmt: "bvn_spaced" },
+      { key: "last_name", x: 247.8, y: 218.3, size: 7, font: "OCR-B" },
+      { key: "given_names", x: 247.8, y: 242.4, size: 7, font: "OCR-B" },
+      { key: "dob", x: 247.8, y: 267.1, size: 8, fmt: "dmy", font: "OCR-B" },
+      { key: "gender", x: 314.6, y: 265.9, size: 8, font: "OCR-B" },
+      { key: "verification_date", x: 357.2, y: 266.2, size: 8, fmt: "dmy", font: "OCR-B" },
+      { key: "bvn", x: 242.0, y: 298.3, size: 18, fmt: "bvn_spaced", font: "OCR-B" },
     ],
     // The template's gray placeholder (left of the names) is the photo slot.
     photo: [180.0, 204.0, 231.0, 273.5],
@@ -333,6 +333,11 @@ const valueFor = (key: string, u: Record<string, unknown>, fmt?: string): string
   return String(v ?? "");
 };
 
+// Standardised printed text for every slip: single spaces, trimmed and
+// ALL CAPS — matches the official NIN card style across all slip types.
+const printValue = (key: string, u: Record<string, unknown>, fmt?: string): string =>
+  valueFor(key, u, fmt).replace(/\s+/g, " ").trim().toUpperCase();
+
 function ninQrPayload(u: Record<string, unknown>): string {
   const names = String(u.full_name ?? [u.first_name, u.middle_name, u.last_name].filter(Boolean).join(" "))
     .replace(/\s+/g, " ").trim();
@@ -364,6 +369,22 @@ function buildTemplatePdf(
     catch (error) { console.error("OCR-B font could not be read:", (error as Error)?.message); }
   }
   if (fields.some((field) => field.font === "OCR-B") && !ocrBMetrics) throw new Error("ocr_b_font_unavailable");
+  // Approximate rendered width (pt) so long values can be shrunk to fit the
+  // page instead of running off the right edge. Uses real OCR-B glyph widths
+  // when available; Helvetica/Courier use conservative averages.
+  const textWidth = (text: string, size: number, font: string, spacing: number): number => {
+    let w = 0;
+    if (font === "F3" && ocrBMetrics) {
+      for (const ch of text) {
+        const code = ch.charCodeAt(0);
+        const idx = code >= 32 && code <= 126 ? code - 32 : 0; // non-ASCII ≈ space
+        w += ((ocrBMetrics.widths[idx] ?? 600) / 1000) * size;
+      }
+    } else {
+      w = text.length * (font === "F2" ? 0.6 : 0.58) * size; // Courier exact, Helvetica avg (caps)
+    }
+    return w + spacing * Math.max(0, text.length - 1);
+  };
   const draw: string[] = [];
   draw.push("q 595.3 0 0 841.89 0 0 cm /ImBg Do Q");
   if (clearPhotoRect) {
@@ -377,7 +398,11 @@ function buildTemplatePdf(
     if (!f.text) continue;
     const font = f.font === "OCR-B" ? "F3" : f.font === "Courier" ? "F2" : "F1";
     const charSpacing = Number.isFinite(f.charSpacing) ? Number(f.charSpacing) : 0;
-    draw.push(`BT /${font} ${f.size} Tf ${charSpacing.toFixed(2)} Tc 0 0 0 rg ${f.x} ${(PAGE_H - f.y).toFixed(2)} Td (${clean(f.text)}) Tj ET`);
+    let size = f.size;
+    const maxWidth = 595.3 - f.x - 8; // keep 8pt clear of the right edge
+    const width = textWidth(f.text, size, font, charSpacing);
+    if (width > maxWidth && maxWidth > 20) size = Math.max(5, Math.floor(size * (maxWidth / width) * 10) / 10);
+    draw.push(`BT /${font} ${size} Tf ${charSpacing.toFixed(2)} Tc 0 0 0 rg ${f.x} ${(PAGE_H - f.y).toFixed(2)} Td (${clean(f.text)}) Tj ET`);
   }
   for (const q of qrs) {
     if (!q.text) continue;
@@ -716,7 +741,7 @@ Deno.serve(async (req: Request) => {
       userData.verification_date = new Date().toISOString();
       const fields = tpl.fields.map((f) => ({
         x: f.x, y: f.y, size: f.size, font: f.font, charSpacing: f.charSpacing,
-        text: valueFor(f.key, userData, f.fmt),
+        text: printValue(f.key, userData, f.fmt),
       }));
       const qrs = (tpl.qr ?? []).map((q: any) => ({
         x: q.x, y: q.y, size: q.size,
@@ -776,7 +801,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "insufficient_balance", balance: Number(wallet?.balance ?? 0), required: price });
 
     let ocrBFontBytes: Uint8Array | undefined;
-    if (slipCode === "nin_premium_slip" || slipCode === "nin_standard_slip") {
+    if (slipCode === "nin_premium_slip" || slipCode === "nin_standard_slip" || slipCode === "bvn_premium_slip" || slipCode === "bvn_standard_slip") {
       const { data: fontBlob, error: fontError } = await db.storage.from(TEMPLATE_BUCKET).download("OCR-B 10 BT.TTF");
       if (fontError || !fontBlob) return json({ ok: false, error: "ocr_b_font_unavailable", message: "OCR-B 10 BT is unavailable. Please contact support; your wallet was not charged." }, 503);
       ocrBFontBytes = new Uint8Array(await fontBlob.arrayBuffer());
@@ -803,7 +828,7 @@ Deno.serve(async (req: Request) => {
     const templateB64 = bytesToBase64(new Uint8Array(await tplBlob.arrayBuffer()));
     const fields = tpl.fields.map((f) => ({
       x: f.x, y: f.y, size: f.size, font: f.font, charSpacing: f.charSpacing,
-      text: valueFor(f.key, provider.userData, f.fmt),
+      text: printValue(f.key, provider.userData, f.fmt),
     }));
     const qrs = (tpl.qr ?? []).map((q) => ({
       x: q.x, y: q.y, size: q.size,
