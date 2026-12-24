@@ -263,6 +263,53 @@ function rawPreview(x) {
   return s;
 }
 
+/* Why the request failed — derived from S8V raw response + status.
+   Shows a human-readable reason for both admin and customer. */
+function failureReason(o) {
+  const x = extraOf(o);
+  const st = stateOf(o);
+  const tracking = String(x.tracking_id || o.lookup_value || '');
+  const s8vRef = String(x.s8v_id || x.provider_reference || '');
+  const providerStatus = x.provider_status || '';
+  const refundPolicy = x.refund_policy || '';
+
+  // If S8V returned idNumber/tracking_id equal to the submitted tracking ID,
+  // it means they saved the request but didn't actually clear/issue a new NIN.
+  if (st === 'failed' && providerStatus === 'failed') {
+    const d = x.provider_result_data;
+    if (d && typeof d === 'object') {
+      const returnedNIN = String(d.idNumber || d.NIN || '').trim();
+      const returnedTracking = String(d.tracking_id || d.trackingId || '').trim();
+      const submittedTracking = String(tracking).trim();
+      // If returned NIN/tracking is the same as what was submitted (or just "IPE"),
+      // S8V didn't actually clear the record.
+      if (returnedNIN && returnedNIN.toUpperCase() === submittedTracking.toUpperCase()) {
+        return 'S8V saved the request but did not issue a new NIN — the tracking ID was echoed back without clearance. Re-check S8V or submit an IPE Clearance.';
+      }
+      // If S8V explicitly says personalization is non‑refundable / not supported
+      if (returnedNIN === 'IPE' || returnedTracking === 'IPE') {
+        return 'S8V returned "IPE" as the NIN/tracking — the request was accepted but no new NIN was generated. This often happens when a Personalization/Express tracking ID is submitted to the clearance endpoint.';
+      }
+    }
+    // Generic failed reason from S8V message
+    if (x.provider_comment) {
+      return 'S8V: ' + esc(x.provider_comment);
+    }
+    return 'S8V reported FAILED — no further detail available. Re-check status later or contact support.';
+  }
+
+  // Refunded request reason
+  if (st === 'refunded' && refundPolicy === 'non_refundable') {
+    return 'Non‑refundable per policy — Personalization/Express is accepted work and cannot be refunded automatically. Admin may credit the wallet manually if needed.';
+  }
+  if (st === 'refunded') {
+    return 'Refunded — wallet has been credited. Customer has been notified via WhatsApp.';
+  }
+
+  // Ready/Processing have no failure reason
+  return '';
+}
+
 function stateOf(o) {
   const x = extraOf(o);
   if (x.refunded === true) return 'refunded';
@@ -415,6 +462,10 @@ function renderRequests() {
       actions.push(`<button class="btn btn-ghost btn-sm" data-copytrack="${o.id}">📋 Copy tracking ID</button>`);
     }
     actions.push(`<button class="btn btn-ghost btn-sm" data-copycontact="${o.id}">📋 Copy contact</button>`);
+    // Submit IPE Clearance button — opens the customer portal IPE form
+    if (st === 'failed' && x.provider === 's8v') {
+      actions.push(`<button class="btn btn-blue btn-sm" data-ipe-clearance="${o.id}">🔄 Submit IPE Clearance</button>`);
+    }
 
     /* ── Notes per state ── */
     const notes = [];
@@ -438,6 +489,10 @@ function renderRequests() {
     const raw = rawPreview(x);
     if (raw) {
       notes.push('<div class="result-text"><b>S8V raw response data:</b>\n' + esc(raw) + '</div>');
+    }
+    const reason = failureReason(o);
+    if (reason) {
+      notes.push('<div class="order-note policy">' + esc(reason) + '</div>');
     }
 
     const result = o.result_text
@@ -489,6 +544,12 @@ function wireCardButtons() {
     const val = [o.customer_name, o.customer_phone, o.user_email].filter(Boolean).join(' · ');
     try { await navigator.clipboard.writeText(val); toast('Contact copied: ' + val); }
     catch (e) { toast('Could not copy contact'); }
+  }));
+  document.querySelectorAll('[data-ipe-clearance]').forEach(btn => btn.addEventListener('click', () => {
+    const o = allRequests.find(r => r.id === btn.dataset.ipeClearance);
+    const url = 'portal-services.html?service=ipe_clearance';
+    window.open(url, '_blank', 'noopener');
+    toast('Opening IPE Clearance submission. Enter customer name/phone and tracking ID: ' + (String(extraOf(o).tracking_id || o.lookup_value || '')));
   }));
 }
 
