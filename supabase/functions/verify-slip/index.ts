@@ -559,7 +559,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body) return json({ ok: false, error: "invalid_request" });
 
-    // Render a Regular NIN slip from a completed S8V personalization result.
+    // Render a Standard NIN slip from a completed S8V personalization result.
     // No wallet charge: the customer already paid when the personalization was submitted.
     if (body.action === "render_s8v_personalization") {
       const requestCode = String(body.request_code ?? "").trim();
@@ -584,47 +584,55 @@ Deno.serve(async (req: Request) => {
         return json({ ok: false, error: "not_ready", message: "The personalization result is not ready yet." });
       }
       const d = extra.provider_result_data && typeof extra.provider_result_data === "object" ? extra.provider_result_data : {};
-      const nin = onlyDigits(String(d.idNumber ?? d.nin ?? ""));
-      const photoRaw = String(d.photo ?? "");
+      const pick = (...keys: string[]) => {
+        for (const k of keys) { const v = (d as any)?.[k]; if (v !== undefined && v !== null && String(v).trim() !== "") return String(v).trim(); }
+        return "";
+      };
+      const nin = onlyDigits(pick("idNumber", "nin", "NIN", "nin_number"));
+      const photoRaw = pick("photo", "photograph", "image", "picture", "passport");
       const photo = photoRaw.includes(",") ? photoRaw.split(",").pop() || "" : photoRaw;
       const userData = {
         nin: nin || String(reqRow.lookup_value ?? ""),
-        first_name: String(d.firstName ?? ""),
-        middle_name: String(d.middleName ?? ""),
-        last_name: String(d.lastName ?? ""),
-        date_of_birth: String(d.dateOfBirth ?? ""),
-        gender: String(d.gender ?? ""),
-        phone_number: String(d.phone ?? d.telephoneno ?? ""),
+        first_name: pick("firstName", "firstname", "first_name", "givenNames", "given_name"),
+        middle_name: pick("middleName", "middlename", "middle_name", "middleNames"),
+        last_name: pick("lastName", "lastname", "last_name", "surname", "surName"),
+        date_of_birth: pick("dateOfBirth", "birthdate", "dob", "date_of_birth", "birth_date"),
+        gender: pick("gender", "sex"),
+        phone_number: pick("phone", "telephoneno", "telephoneNo", "phone_number", "mobile", "msisdn"),
         issue_date: new Date().toISOString(),
         verified_at: new Date().toISOString(),
       };
-      const tpl = TEMPLATES["nin_regular_slip"];
+      const tpl = TEMPLATES["nin_standard_slip"];
       const { data: tplBlob, error: tplErr } = await db.storage.from(TEMPLATE_BUCKET).download(tpl.file);
       if (tplErr || !tplBlob) return json({ ok: false, error: "template_unavailable", message: "Slip template is unavailable. Please contact support." });
       const templateB64 = bytesToBase64(new Uint8Array(await tplBlob.arrayBuffer()));
-      const fullName = [userData.first_name, userData.middle_name, userData.last_name].filter(Boolean).join(" ").trim().toUpperCase();
-      const genderLabel = String(userData.gender || "").toUpperCase() === "F" ? "FEMALE" : String(userData.gender || "").toUpperCase() === "M" ? "MALE" : String(userData.gender || "");
-      const dob = fmtDate(userData.date_of_birth, "dmy");
-      const issueDate = fmtDate(userData.issue_date, "dmy");
-      const address = String((d as any).residenceAddress || (d as any).address || "");
-      const fields: Array<[number, number, string, number, number]> = [
-        [388.1, 156.7, String(userData.nin || ""), 11.2, 7.8],
-        [388.1, 184.6, fullName, 11.0, 7.0],
-        [550.8, 184.6, genderLabel, 11.0, 7.0],
-        [388.1, 212.1, dob, 11.0, 7.0],
-        [388.1, 261.1, address, 9.4, 4.0],
-        [541.0, 262.0, issueDate, 10.0, 7.0],
-      ].filter((row) => row[2]);
-      const qrs: Array<[number, number, number, string]> = [];
-      const pdfB64 = buildTemplatePdf(templateB64, fields, photo, tpl.photo, qrs, onlyDigits(userData.nin), tpl.clearPhoto, false, undefined);
+      let ocrBFontBytes: Uint8Array | undefined;
+      const { data: fontBlob } = await db.storage.from(TEMPLATE_BUCKET).download("OCR-B 10 BT.TTF");
+      if (fontBlob) {
+        ocrBFontBytes = new Uint8Array(await fontBlob.arrayBuffer());
+        try { readOcrBMetrics(ocrBFontBytes); } catch { ocrBFontBytes = undefined; }
+      }
+      const address = pick("residenceAddress", "address", "residence_address", "residenceAdressLine1", "residence_address_line1");
+      userData.address = address;
+      userData.verification_date = new Date().toISOString();
+      const fields = tpl.fields.map((f) => ({
+        x: f.x, y: f.y, size: f.size, font: f.font, charSpacing: f.charSpacing,
+        text: valueFor(f.key, userData, f.fmt),
+      }));
+      const qrs = (tpl.qr ?? []).map((q: any) => ({
+        x: q.x, y: q.y, size: q.size,
+        text: q.content === "nin" ? ninQrPayload(userData) : String((userData as any).bvn ?? ""),
+      }));
+      const pdfB64 = buildTemplatePdf(templateB64, fields, photo, tpl.photo, qrs,
+        undefined, tpl.clearPhoto, false, ocrBFontBytes);
       const pdfBytes = base64ToBytes(pdfB64);
-      const pdfPath = `${user.id}/s8v-${requestCode}-regular.pdf`;
+      const pdfPath = `${user.id}/s8v-${requestCode}-standard.pdf`;
       const { error: uploadErr } = await db.storage.from("slips").upload(pdfPath, pdfBytes, { contentType: "application/pdf", upsert: true });
       const pdfPathOk = uploadErr ? "" : pdfPath;
       if (uploadErr) console.error("s8v slip upload failed:", uploadErr.message);
       if (pdfPathOk) {
         await db.from("verify_requests").update({
-          extra_details: JSON.stringify({ ...extra, pdf_path: pdfPathOk, slip_type: "NIN Regular Slip", rendered_from: "s8v_personalization" }),
+          extra_details: JSON.stringify({ ...extra, pdf_path: pdfPathOk, slip_type: "NIN Standard Slip", rendered_from: "s8v_personalization" }),
         }).eq("request_code", requestCode).eq("user_id", user.id);
       }
       return json({ ok: true, request_code: requestCode, user_data: userData, pdf_base64: pdfB64, pdf_path: pdfPathOk || undefined });

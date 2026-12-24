@@ -74,17 +74,40 @@ function resultOf(body: any): string {
   try { return JSON.stringify(value); } catch { return String(value); }
 }
 
+function pickField(obj: any, keys: string[]): string {
+  for (const k of keys) {
+    const v = obj?.[k];
+    if (v !== undefined && v !== null && String(v).trim() !== "") return String(v).trim();
+  }
+  return "";
+}
+
+function normalizePersonalizationData(data: any): Record<string, string> {
+  const d = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  return {
+    firstName: pickField(d, ["firstName", "firstname", "first_name", "givenNames", "given_name"]),
+    middleName: pickField(d, ["middleName", "middlename", "middle_name", "middleNames"]),
+    lastName: pickField(d, ["lastName", "lastname", "last_name", "surname", "surName"]),
+    dateOfBirth: pickField(d, ["dateOfBirth", "birthdate", "dob", "date_of_birth", "birth_date"]),
+    gender: pickField(d, ["gender", "sex"]),
+    idNumber: pickField(d, ["idNumber", "nin", "NIN", "nin_number"]),
+    phone: pickField(d, ["phone", "telephoneno", "telephoneNo", "phone_number", "mobile", "msisdn"]),
+    tracking_id: pickField(d, ["tracking_id", "trackingId", "trackingID"]),
+    photo: pickField(d, ["photo", "photograph", "image", "picture", "passport"]),
+    address: pickField(d, ["residenceAddress", "address", "residence_address", "residenceAdressLine1", "residence_address_line1"]),
+  };
+}
+
 function personalizationResultText(data: any): string {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return "";
-  const name = [data.firstName, data.middleName, data.lastName].filter(Boolean).join(" ").trim();
+  const n = normalizePersonalizationData(data);
+  const name = [n.firstName, n.middleName, n.lastName].filter(Boolean).join(" ").trim();
   const lines = [
     name ? `Name: ${name}` : "",
-    data.idNumber || data.nin ? `NIN: ${data.idNumber || data.nin}` : "",
-    data.dateOfBirth ? `Date of birth: ${data.dateOfBirth}` : "",
-    data.gender ? `Gender: ${data.gender}` : "",
-    data.phone || data.telephoneno ? `Phone: ${data.phone || data.telephoneno}` : "",
-    data.tracking_id ? `Tracking ID: ${data.tracking_id}` : "",
-    data.photo ? "Photo: included in provider response" : "",
+    n.idNumber ? `NIN: ${n.idNumber}` : "",
+    n.dateOfBirth ? `Date of birth: ${n.dateOfBirth}` : "",
+    n.gender ? `Gender: ${n.gender}` : "",
+    n.phone ? `Phone: ${n.phone}` : "",
+    n.tracking_id ? `Tracking ID: ${n.tracking_id}` : "",
   ].filter(Boolean);
   return lines.join("\n");
 }
@@ -113,12 +136,11 @@ function classify(body: any, forStatus: boolean): ProviderState {
 function buildResultText(state: ProviderState, trackingId: string, result: string, message: string, serviceCode: string): string {
   const label = isPersonalization(serviceCode) ? "personalization" : "clearance";
   return [
-    "Provider: S8V",
     `Tracking ID: ${trackingId}`,
     `Status: ${state === "completed" ? "Successful" : state === "failed" ? "Failed" : "Pending"}`,
     result ? `Result: ${result}` : "",
     message,
-    state === "pending" ? `S8V is still processing this ${label}. Check verification history for updates.` : "",
+    state === "pending" ? `Your request is processing. Please check back later.` : "",
   ].filter(Boolean).join("\n");
 }
 
