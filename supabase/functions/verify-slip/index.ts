@@ -11,6 +11,8 @@
 //   AREWASMART_API_KEY     key for api.arewasmart.com.ng
 //   NINSLIP_API_KEY        key for api.ninslip.com
 //   NAIJAVERIFY_API_KEY    key for naijaverify.com
+//   HMKVERIFY_API_KEY      emergency fallback (HMKVerify, Bearer hk_live_...)
+//                          used automatically when the primary provider fails
 // Optional WhatsApp admin alerts for Arewa provider-balance failures:
 //   WHATSAPP_CLOUD_API_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
 //   WHATSAPP_ADMIN_NUMBER, WHATSAPP_ALERT_TEMPLATE_NAME
@@ -29,6 +31,7 @@ const SLIP_PROVIDER = (Deno.env.get("SLIP_PROVIDER") ?? "naijaverify").toLowerCa
 const NAIJAVERIFY_API_KEY = Deno.env.get("NAIJAVERIFY_API_KEY") ?? "";
 const NINSLIP_API_KEY = Deno.env.get("NINSLIP_API_KEY") ?? "";
 const AREWASMART_API_KEY = Deno.env.get("AREWASMART_API_KEY") ?? "";
+const HMKVERIFY_API_KEY = Deno.env.get("HMKVERIFY_API_KEY") ?? "";
 const WHATSAPP_CLOUD_API_TOKEN = Deno.env.get("WHATSAPP_CLOUD_API_TOKEN") ?? "";
 const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") ?? "";
 const WHATSAPP_ADMIN_NUMBER = Deno.env.get("WHATSAPP_ADMIN_NUMBER") ?? "";
@@ -38,6 +41,7 @@ const WHATSAPP_GRAPH_API_VERSION = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ??
 const NAIJAVERIFY_BASE_URL = "https://naijaverify.com/api/verification";
 const NINSLIP_BASE_URL = "https://api.ninslip.com";
 const AREWASMART_BASE_URL = "https://api.arewasmart.com.ng/api/v1";
+const HMKVERIFY_BASE_URL = "https://www.hmkverify.com/api/v1";
 const TEMPLATE_BUCKET = "slip-templates";
 const PAGE_H = 841.89;
 const TIMEOUT_MS = 25000;
@@ -452,6 +456,78 @@ type ProviderResult =
   | { ok: true; userData: Record<string, unknown>; photo: string }
   | { ok: false; error: string; message: string };
 
+// Emergency fallback provider: HMKVerify (docs: https://www.hmkverify.com/developer).
+// Called only when the primary provider fails; the wallet is charged by the
+// caller only after a successful result, so a fallback never double-charges.
+async function callHmkVerify(
+  slipCode: string, lookupMethod: string,
+  values: { nin: string; bvn: string; phone: string },
+): Promise<ProviderResult> {
+  if (!HMKVERIFY_API_KEY) return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const slipType = slipCode === "nin_premium_slip" ? "premium" : slipCode === "nin_standard_slip" ? "standard" : "regular";
+    let path = "verify/nin";
+    const payload: Record<string, unknown> = { isConsent: true };
+    if (lookupMethod === "bvn") {
+      path = "verify/bvn";
+      payload.bvn = values.bvn;
+    } else if (lookupMethod === "phone") {
+      path = "verify/nin-phone";
+      payload.verify_method = "nin-phone";
+      payload.identifier = values.phone;
+      payload.slip_type = slipType;
+    } else {
+      path = "verify/nin";
+      payload.verify_method = "nin";
+      payload.identifier = values.nin;
+      payload.slip_type = slipType;
+    }
+    const res = await fetch(`${HMKVERIFY_BASE_URL}/${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${HMKVERIFY_API_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload), signal: controller.signal,
+    });
+    const body = await res.json().catch(() => null);
+    if (res.status === 401) return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
+    if (res.status === 402) return { ok: false, error: "provider_unavailable", message: "This verification service is temporarily unavailable. Please try again later. Your Mai Goro wallet was not charged." };
+    if (body?.status !== "success") return { ok: false, error: "provider_error", message: String(body?.message ?? body?.error ?? "Verification could not be completed. Your Mai Goro wallet was not charged. Please try again later.") };
+    const d = body?.data ?? {};
+    const pick = (...keys: string[]) => {
+      for (const key of keys) {
+        const value = d[key] ?? body[key];
+        if (value !== undefined && value !== null && String(value).trim() !== "") return value;
+      }
+      return "";
+    };
+    const fullName = String(pick("Names", "full_name", "fullName", "name") || [
+      pick("firstName", "firstname", "first_name"),
+      pick("middleName", "middlename", "middle_name"),
+      pick("surname", "lastName", "last_name"),
+    ].filter(Boolean).join(" ")).replace(/\s+/g, " ").trim();
+    const explicitFirst = pick("firstName", "firstname", "first_name");
+    const explicitMiddle = pick("middleName", "middlename", "middle_name");
+    const explicitLast = pick("surname", "lastName", "last_name");
+    const nameParts = fullName.split(" ").filter(Boolean);
+    const firstName = explicitFirst || (nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : fullName);
+    const lastName = explicitLast || (nameParts.length > 1 ? nameParts[nameParts.length - 1] : "");
+    const generatedAt = pick("Generated", "Generated At", "generated", "generated_at", "issue_date", "issueDate", "submission_date", "created_at", "trackingId", "tracking_id") || new Date().toISOString();
+    return { ok: true, photo: String(d.photo ?? d.image ?? ""), userData: {
+      nin: pick("NIN", "nin") || (lookupMethod === "nin" ? values.nin : ""), bvn: pick("BVN", "bvn") || (lookupMethod === "bvn" ? values.bvn : ""),
+      full_name: fullName, first_name: firstName, middle_name: explicitMiddle, last_name: lastName,
+      date_of_birth: pick("Date of Birth", "date_of_birth", "dateOfBirth", "birthDate", "birthdate", "birthday", "dob"),
+      gender: pick("Gender", "gender"), phone_number: pick("Phone", "phoneNumber", "phone", "phone_number", "mobile", "telephoneno"),
+      issue_date: generatedAt,
+      verified_at: generatedAt,
+      reference: pick("Reference", "reference", "transaction_ref", "trackingId", "tracking_id"),
+      status: "Verified",
+    }};
+  } catch {
+    return { ok: false, error: "provider_unreachable", message: "Verification service unavailable. Nothing was charged." };
+  } finally { clearTimeout(timer); }
+}
+
 async function callProvider(
   slipCode: string, lookupMethod: string,
   values: { nin: string; bvn: string; phone: string },
@@ -463,7 +539,10 @@ async function callProvider(
     // Keep BVN number verification on Arewa Smart. Abjiktech is used only
     // for BVN retrieval by phone through verify-abjiktech.
     if (lookupMethod === "bvn" || SLIP_PROVIDER === "arewa" || SLIP_PROVIDER === "arewasmart") {
-      if (!AREWASMART_API_KEY) return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
+      if (!AREWASMART_API_KEY) {
+        if (HMKVERIFY_API_KEY) return callHmkVerify(slipCode, lookupMethod, values);
+        return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
+      }
       const path = lookupMethod === "nin" ? "nin/verify" : lookupMethod === "phone" ? "nin/phone" : "bvn/verify";
       const payload: Record<string, unknown> = lookupMethod === "nin" ? { nin: values.nin }
         : lookupMethod === "phone" ? { number: values.phone }
@@ -482,11 +561,16 @@ async function callProvider(
         if (!glitch || attempt === 1) break;
       }
       if (body?.status !== "success" && body?.status !== true) {
-        if (isProviderBalanceFailure(body, providerStatus)) {
-          await notifyAdminArewaBalanceFailure(slipCode, requestCode);
-          return { ok: false, error: "provider_unavailable", message: "This verification service is temporarily unavailable. Please try again later. Your Mai Goro wallet was not charged." };
+        const primaryError: ProviderResult = isProviderBalanceFailure(body, providerStatus)
+          ? { ok: false, error: "provider_unavailable", message: "This verification service is temporarily unavailable. Please try again later. Your Mai Goro wallet was not charged." }
+          : { ok: false, error: "provider_error", message: String(body?.message ?? body?.error ?? "Verification could not be completed. Your Mai Goro wallet was not charged. Please try again later.") };
+        if (primaryError.error === "provider_unavailable") await notifyAdminArewaBalanceFailure(slipCode, requestCode);
+        // Emergency fallback: primary provider failed/offline → try HMKVerify.
+        if (HMKVERIFY_API_KEY) {
+          const fallback = await callHmkVerify(slipCode, lookupMethod, values);
+          if (fallback.ok) return fallback;
         }
-        return { ok: false, error: "provider_error", message: String(body?.message ?? body?.error ?? "Verification could not be completed. Your Mai Goro wallet was not charged. Please try again later.") };
+        return primaryError;
       }
       const d = body.data ?? {};
       const pick = (...keys: string[]) => {
@@ -530,7 +614,10 @@ async function callProvider(
     };
     const endpoint = endpoints[slipCode]?.[lookupMethod];
     if (!endpoint) return { ok: false, error: "unsupported_slip", message: "Unsupported slip type." };
-    if (!NAIJAVERIFY_API_KEY) return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
+    if (!NAIJAVERIFY_API_KEY) {
+      if (HMKVERIFY_API_KEY) return callHmkVerify(slipCode, lookupMethod, values);
+      return { ok: false, error: "server_not_configured", message: "Verification service is not configured." };
+    }
     const payload: Record<string, unknown> = { api_key: NAIJAVERIFY_API_KEY };
     if (lookupMethod === "nin") payload.nin = values.nin;
     else if (lookupMethod === "bvn") payload.bvn = values.bvn;
@@ -539,8 +626,13 @@ async function callProvider(
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: controller.signal,
     });
     const body = await res.json().catch(() => null);
-    if (body?.status !== "success" && body?.response_code !== "00")
+    if (body?.status !== "success" && body?.response_code !== "00") {
+      if (HMKVERIFY_API_KEY) {
+        const fallback = await callHmkVerify(slipCode, lookupMethod, values);
+        if (fallback.ok) return fallback;
+      }
       return { ok: false, error: "provider_error", message: String(body?.message ?? "Lookup failed. Nothing was charged.") };
+    }
     const u = body?.user_data ?? {};
     return { ok: true, photo: "", userData: {
       nin: u.nin ?? "", first_name: u.first_name ?? "", middle_name: u.middle_name ?? "", last_name: u.last_name ?? "",
@@ -548,6 +640,13 @@ async function callProvider(
       issue_date: new Date().toISOString(), verified_at: new Date().toISOString(),
     }};
   } catch (err) {
+    // Primary provider unreachable/timed out → emergency fallback.
+    if (HMKVERIFY_API_KEY) {
+      try {
+        const fallback = await callHmkVerify(slipCode, lookupMethod, values);
+        if (fallback.ok) return fallback;
+      } catch { /* keep original error below */ }
+    }
     return { ok: false, error: "provider_unreachable", message: "Verification service unavailable. Nothing was charged." };
   } finally { clearTimeout(timer); }
 }
