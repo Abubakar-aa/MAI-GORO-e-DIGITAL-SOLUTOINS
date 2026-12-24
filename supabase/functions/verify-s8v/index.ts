@@ -134,14 +134,17 @@ function classify(body: any, forStatus: boolean): ProviderState {
 }
 
 function buildResultText(state: ProviderState, trackingId: string, result: string, message: string, serviceCode: string): string {
-  const label = isPersonalization(serviceCode) ? "personalization" : "clearance";
-  return [
+  const lines = [
     `Tracking ID: ${trackingId}`,
     `Status: ${state === "completed" ? "Successful" : state === "failed" ? "Failed" : "Pending"}`,
-    result ? `Result: ${result}` : "",
-    message,
-    state === "pending" ? `Your request is processing. Please check back later.` : "",
-  ].filter(Boolean).join("\n");
+  ];
+  if (result) lines.push(`Result: ${result}`);
+  if (state === "pending") {
+    lines.push("Your request is being processed. Please check back shortly...");
+  } else if (message) {
+    lines.push(message);
+  }
+  return lines.filter(Boolean).join("\n");
 }
 
 async function callS8v(url: string, fields: Record<string, string>) {
@@ -246,7 +249,7 @@ Deno.serve(async (req: Request) => {
           status: "pending",
           provider_status: "pending",
           result: request.result_text ?? "",
-          message: "Your request is processing. Please check back later.",
+          message: "Your request is being processed. Please check back shortly...",
         });
       }
       if (response.status === 401 || response.status === 403) {
@@ -271,7 +274,7 @@ Deno.serve(async (req: Request) => {
           status: "pending",
           provider_status: rawStatusOf(providerBody) || "pending",
           result: request.result_text ?? "",
-          message: providerMessage || "Your request is processing. Please check back later.",
+          message: providerMessage || "Your request is being processed. Please check back shortly...",
         });
       }
 
