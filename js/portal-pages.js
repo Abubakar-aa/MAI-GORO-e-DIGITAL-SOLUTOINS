@@ -617,8 +617,8 @@
        The request saves against the chosen slip product, so the price
        recorded in history is always that slip's own price. */
     const SLIP_SHOPS={
-        nin:{slips:['nin_premium_slip','nin_standard_slip','nin_standard_slip','vnin_slip'],
-             images:{nin_premium_slip:'premium.jpeg',nin_standard_slip:'standard.jpeg',nin_standard_slip:'regular.png',vnin_slip:'nin.webp'},
+        nin:{slips:['nin_premium_slip','nin_standard_slip','nin_regular_slip','vnin_slip'],
+             images:{nin_premium_slip:'premium.jpeg',nin_standard_slip:'standard.jpeg',nin_regular_slip:'regular.png',vnin_slip:'nin.webp'},
              lookups:[['nin','NIN number'],['phone','Phone number']]},
         bvn:{slips:['bvn_premium_slip','bvn_standard_slip'],
              images:{bvn_premium_slip:'bvncard.jpeg',bvn_standard_slip:'bvnslip.png'},
