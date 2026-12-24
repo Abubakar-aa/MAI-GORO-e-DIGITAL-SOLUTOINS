@@ -112,6 +112,25 @@ function personalizationResultText(data: any): string {
   return lines.join("\n");
 }
 
+// IPE clearance responses may carry the issued NIN and/or a new tracking id
+// inside `data`. Surface them whenever the provider actually sends them —
+// nothing is invented: keys not present in the response are simply skipped.
+function clearanceResultText(data: any, submittedTrackingId: string): string {
+  const d = data && typeof data === "object" && !Array.isArray(data) ? data : null;
+  if (!d) return "";
+  const nin = pickField(d, ["nin", "NIN", "new_nin", "newNin", "newNIN", "NEW_NIN", "idNumber", "id_number", "nin_number"]);
+  const returnedTracking = pickField(d, [
+    "new_tracking_id", "newTrackingId", "newTrackingID", "newTrackingId", "new_trackingId", "NEW_TRACKING_ID",
+    "tracking_id", "trackingId", "trackingID", "TRACKING_ID",
+  ]);
+  const lines: string[] = [];
+  if (nin) lines.push(`NIN: ${nin}`);
+  if (returnedTracking && returnedTracking.toUpperCase() !== String(submittedTrackingId ?? "").trim().toUpperCase()) {
+    lines.push(`New Tracking ID: ${returnedTracking}`);
+  }
+  return lines.join("\n");
+}
+
 const failedWords = ["failed", "failure", "unsuccessful", "rejected", "error", "declined", "cancelled", "canceled"];
 const completedWords = ["successful", "completed", "complete", "cleared", "approved"];
 
@@ -143,6 +162,11 @@ function buildResultText(state: ProviderState, trackingId: string, result: strin
     lines.push("Your request is being processed. Please check back shortly...");
   } else if (message) {
     lines.push(message);
+  }
+  // A completed IPE clearance whose provider response carries no NIN needs a
+  // clear next step instead of a bare "Successful".
+  if (state === "completed" && serviceCode === "ipe_clearance" && !result.includes("NIN:")) {
+    lines.push("Your NIN is not in this response — contact support with your tracking ID to receive it.");
   }
   return lines.filter(Boolean).join("\n");
 }
@@ -209,20 +233,34 @@ Deno.serve(async (req: Request) => {
     }
 
     /* ── Check status of a pending S8V request ─────────────────────────── */
-    if (body.action === "status") {
+    if (body.action === "status" || body.action === "admin_status") {
+      const adminAction = body.action === "admin_status";
       const requestCode = String(body.request_code ?? "").trim();
       if (!requestCode) return json({ ok: false, error: "missing_request_code", message: "Missing request reference." });
 
-      const { data: request, error } = await db.from("verify_requests")
+      if (adminAction) {
+        // Only panel admins (public.admins allowlist) may check any customer's
+        // request; regular customers still only ever reach their own rows.
+        const { data: adminRow } = await db.from("admins")
+          .select("email").ilike("email", user.email ?? "").maybeSingle();
+        if (!adminRow) return json({ ok: false, error: "forbidden", message: "Admin access required." });
+      }
+
+      const requestQuery = db.from("verify_requests")
         .select("request_code,user_id,lookup_value,status,result_text,extra_details")
-        .eq("request_code", requestCode).eq("user_id", user.id).maybeSingle();
+        .eq("request_code", requestCode);
+      if (!adminAction) requestQuery.eq("user_id", user.id);
+      const { data: request, error } = await requestQuery.maybeSingle();
       if (error || !request) return json({ ok: false, error: "request_not_found", message: "Request not found." });
 
       const extra = parseExtra(request.extra_details);
       if (extra.provider !== "s8v") {
         return json({ ok: false, error: "unsupported_request", message: "This request is not an S8V request." });
       }
-      if (request.status !== "pending") {
+      // Customers can only refresh while pending. Admins may also re-check a
+      // failed request (S8V can still finish or refund it afterwards), but a
+      // request that was already delivered is never overwritten.
+      if (request.status !== "pending" && (!adminAction || request.status === "approved")) {
         return json({ ok: true, status: request.status, result: request.result_text ?? "", unchanged: true });
       }
 
@@ -230,8 +268,8 @@ Deno.serve(async (req: Request) => {
       const trackingId = String(extra.tracking_id ?? request.lookup_value ?? "").trim().toUpperCase();
       const s8vId = String(extra.s8v_id ?? extra.provider_request_id ?? "").trim();
       const statusUrl = isPersonalization(serviceCode) ? S8V_PERSONALIZATION_CHECK_URL : S8V_STATUS_URL;
-      const statusFields = isPersonalization(serviceCode)
-        ? (s8vId ? { id: s8vId } : { tracking_id: trackingId })
+      const statusFields: Record<string, string> = isPersonalization(serviceCode) && s8vId
+        ? { id: s8vId }
         : { tracking_id: trackingId };
 
       let response: Response, providerBody: any, text: string;
@@ -268,6 +306,12 @@ Deno.serve(async (req: Request) => {
       }
 
       const state = classify(providerBody, true);
+      // An admin re-check of an already delivered request may refresh the
+      // result text (e.g. to pick up a newly issued NIN) but must never
+      // downgrade an approved request if the provider now says otherwise.
+      if (adminAction && request.status === "approved" && state !== "completed") {
+        return json({ ok: true, status: "approved", result: request.result_text ?? "", unchanged: true });
+      }
       if (state === "pending") {
         return json({
           ok: true,
@@ -280,7 +324,7 @@ Deno.serve(async (req: Request) => {
 
       const result = isPersonalization(serviceCode)
         ? (personalizationResultText(providerBody?.data) || resultOf(providerBody))
-        : resultOf(providerBody);
+        : (clearanceResultText(dataOf(providerBody), trackingId) || resultOf(providerBody));
       const resultText = buildResultText(state, trackingId, result, providerMessage, serviceCode);
       const nextStatus = state === "completed" ? "approved" : "failed";
       const customerCharge = Number(extra.customer_charge ?? 0);
@@ -293,12 +337,15 @@ Deno.serve(async (req: Request) => {
         provider_result_data: providerBody?.data && typeof providerBody.data === "object" ? providerBody.data : extra.provider_result_data,
         refund_policy: refundable ? "refundable" : "non_refundable",
         ...(state === "failed" && customerCharge > 0 && refundable ? { refund_review_required: true } : {}),
+        ...(state === "completed" ? { refund_review_required: false } : {}),
       };
-      const { error: updateError } = await db.from("verify_requests").update({
+      const updateQuery = db.from("verify_requests").update({
         status: nextStatus,
         result_text: resultText,
         extra_details: JSON.stringify(nextExtra),
-      }).eq("request_code", requestCode).eq("user_id", user.id);
+      }).eq("request_code", requestCode);
+      if (!adminAction) updateQuery.eq("user_id", user.id);
+      const { error: updateError } = await updateQuery;
       if (updateError) {
         return json({ ok: false, error: "request_update_failed", message: "Status was received but could not be saved. Please contact support." });
       }
@@ -406,7 +453,7 @@ Deno.serve(async (req: Request) => {
     const s8vId = providerBody?.id ?? providerBody?.data?.id ?? "";
     const result = isPersonalization(serviceCode)
       ? (personalizationResultText(providerBody?.data) || resultOf(providerBody))
-      : resultOf(providerBody);
+      : (clearanceResultText(dataOf(providerBody), trackingId) || resultOf(providerBody));
     const resultText = buildResultText(state, trackingId, result, providerMessage, serviceCode);
     const metadata = (user.user_metadata ?? {}) as Record<string, string>;
     const customerName = metadata.full_name || metadata.name || null;
